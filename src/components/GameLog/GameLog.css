@@ -1,0 +1,66 @@
+.game-log-container {
+  flex-shrink: 0;
+  max-height: 120px;
+  min-height: 80px;
+  padding: var(--spacing-sm);
+  display: flex;
+  flex-direction: column;
+}
+
+.game-log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-xs);
+  padding: 0 var(--spacing-xs);
+}
+
+.game-log-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  margin: 0;
+}
+
+.game-log-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+}
+
+.log-entry {
+  margin: var(--spacing-xs) 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-left: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--radius-sm);
+  transition: background-color 0.2s;
+}
+
+.log-entry:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.log-entry.white-move {
+  border-left-color: var(--white-color);
+}
+
+.log-entry.black-move {
+  border-left-color: var(--black-color);
+}
+
+.log-entry.lunar-phase {
+  border-left-color: var(--lunar-color);
+}
+
+.log-entry.capture {
+  border-left-color: var(--highlight-color);
+}
+
+@media (max-height: 700px) {
+  .game-log-container {
+    max-height: 100px;
+    min-height: 60px;
+  }
+}
+

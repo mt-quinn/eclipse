@@ -1,0 +1,183 @@
+/* Charged stone glow animation */
+@keyframes charged-pulse {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px var(--charged-stone-glow))
+            drop-shadow(0 0 4px var(--charged-stone-glow));
+  }
+  50% {
+    filter: drop-shadow(0 0 3px var(--charged-stone-glow))
+            drop-shadow(0 0 6px var(--charged-stone-glow))
+            drop-shadow(0 0 8px var(--charged-stone-glow));
+  }
+}
+
+.stone-charged {
+  animation: charged-pulse 1.5s ease-in-out infinite;
+}
+
+/* Capturable stone border pulse */
+@keyframes border-pulse {
+  0%, 100% {
+    stroke-opacity: 0.7;
+    stroke-width: 3;
+  }
+  50% {
+    stroke-opacity: 1;
+    stroke-width: 5;
+  }
+}
+
+.stone-capturable {
+  animation: border-pulse 1.5s ease-in-out infinite;
+}
+
+/* Capture flash animation */
+@keyframes capture-flash {
+  0% {
+    opacity: 1;
+    r: 15;
+    stroke-width: 6;
+  }
+  40% {
+    opacity: 0.8;
+    r: 35;
+    stroke-width: 4;
+  }
+  100% {
+    opacity: 0;
+    r: 55;
+    stroke-width: 2;
+  }
+}
+
+.capture-flash {
+  animation: capture-flash 0.8s ease-out forwards;
+}
+
+/* Capture text fade */
+@keyframes capture-text-fade {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  70% {
+    opacity: 0.8;
+    transform: translateY(-20px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px) scale(1.2);
+  }
+}
+
+.capture-text {
+  animation: capture-text-fade 1s ease-out forwards;
+}
+
+/* Lunar phase rotation */
+@keyframes lunar-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(60deg);
+  }
+}
+
+.lunar-rotating {
+  animation: lunar-rotate 1s ease-in-out;
+}
+
+/* Stone placement animation */
+@keyframes stone-place {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.2);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.stone-placed {
+  animation: stone-place 0.3s ease-out;
+}
+
+/* Fade in */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-in {
+  animation: fade-in 0.3s ease-in;
+}
+
+/* Slide up */
+@keyframes slide-up {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.slide-up {
+  animation: slide-up 0.3s ease-out;
+}
+
+/* Pulse */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+
+/* Hover scale */
+.hover-scale {
+  transition: transform 0.2s ease;
+}
+
+.hover-scale:hover {
+  transform: scale(1.05);
+}
+
+/* Glass shimmer effect */
+@keyframes glass-shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.glass-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-size: 1000px 100%;
+  animation: glass-shimmer 3s infinite;
+}
+

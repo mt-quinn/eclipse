@@ -1,0 +1,89 @@
+.status-panel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--spacing-sm) var(--spacing-md);
+  min-height: 50px;
+  flex-shrink: 0;
+  gap: var(--spacing-md);
+}
+
+.status-info {
+  display: flex;
+  gap: var(--spacing-md);
+  align-items: center;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.status-item {
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.status-item.player-white {
+  color: var(--white-color);
+}
+
+.status-item.player-black {
+  color: var(--black-color);
+}
+
+.status-charged {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+}
+
+.status-scores {
+  display: flex;
+  align-items: center;
+}
+
+.score-mini {
+  display: flex;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.status-actions {
+  display: flex;
+  gap: var(--spacing-xs);
+}
+
+.charged-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+}
+
+.charged-count {
+  font-weight: 600;
+  color: var(--charged-stone-glow);
+  min-width: 20px;
+  text-align: center;
+}
+
+.btn-sm {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+@media (max-width: 400px) {
+  .status-info {
+    gap: var(--spacing-sm);
+  }
+  
+  .status-item {
+    font-size: var(--font-size-xs);
+  }
+  
+  .status-charged {
+    gap: var(--spacing-xs);
+  }
+}
+

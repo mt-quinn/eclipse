@@ -1,0 +1,71 @@
+.board-container {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-sm);
+  touch-action: none;
+}
+
+.board-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100vw;
+  max-height: 60vh;
+  aspect-ratio: 1;
+  touch-action: none;
+}
+
+.node {
+  transition: fill 0.2s ease;
+  cursor: pointer;
+}
+
+.node:hover {
+  fill: rgba(255, 255, 255, 0.2) !important;
+}
+
+.stone {
+  transition: all 0.3s ease;
+  cursor: default;
+}
+
+.stone-charged {
+  filter: drop-shadow(0 0 2px var(--charged-stone-glow))
+          drop-shadow(0 0 4px var(--charged-stone-glow));
+  animation: charged-pulse 1.5s ease-in-out infinite;
+}
+
+.stone-capturable {
+  stroke: var(--highlight-color) !important;
+  stroke-width: 4 !important;
+  animation: border-pulse 1.5s ease-in-out infinite;
+  cursor: pointer;
+}
+
+.lunar-sector {
+  pointer-events: none;
+}
+
+.capture-flash {
+  pointer-events: none;
+}
+
+.capture-text {
+  pointer-events: none;
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+}
+
+@media (max-height: 700px) {
+  .board-container {
+    max-height: 50vh;
+  }
+  
+  .board-svg {
+    max-height: 50vh;
+  }
+}
+
