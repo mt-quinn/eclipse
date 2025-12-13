@@ -7,7 +7,7 @@ function GameLog({
   onCoordinateHighlight,
   showCoordinates: externalShowCoordinates,
   onShowCoordinatesChange,
-  onlineInfo = null, // { roomCode, seat, roster, connected }
+  onlineInfo = null, // { roomCode, seat, roster, connected, debug }
 }) {
   const logRef = useRef(null);
   const [showCoordinates, setShowCoordinates] = useState(externalShowCoordinates || false);
@@ -101,86 +101,93 @@ function GameLog({
   };
 
   return (
-    <div className="shrink-0 max-h-32 min-h-[80px] p-3 flex flex-col bg-black/30 backdrop-blur-md rounded-xl border border-white/5 shadow-inner">
-      <div className="flex justify-between items-center mb-2 px-1">
-        <h3 className="text-xs font-bold text-white/50 uppercase tracking-widest">System Log</h3>
-        <label className="flex items-center gap-2 cursor-pointer group">
-          <div className={`w-3 h-3 rounded-full border border-white/20 transition-colors ${showCoordinates ? 'bg-eclipse-accent border-eclipse-accent' : 'bg-transparent group-hover:border-white/40'}`}>
-            {showCoordinates && <div className="w-full h-full flex items-center justify-center text-[8px] text-white">✓</div>}
-          </div>
-          <input
-            type="checkbox"
-            checked={showCoordinates}
-            onChange={(e) => handleToggleCoordinates(e.target.checked)}
-            className="hidden"
-          />
-          <span className="text-[10px] text-white/40 font-medium group-hover:text-white/60 transition-colors">Coordinates</span>
-        </label>
-      </div>
-
-      <div className="flex-1 min-h-0 flex gap-2">
-        <div className="flex-1 min-w-0 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent pr-1" ref={logRef}>
-          {gameState.moveHistory.length === 0 && (
-            <div className="text-xs text-white/30 italic px-2">
-              Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.
-            </div>
-          )}
-          {gameState.moveHistory.map((move, index) => {
-            const playerName = move.player === 'white' ? 'White' : 'Black';
-            const coord = posToDisplayFormat(move.positions[0]);
-
-            let message = '';
-            const isWhite = move.player === 'white';
-            const borderColor = isWhite ? 'border-l-white' : 'border-l-eclipse-accent'; // Using eclipse-accent for black/purple
-
-            // Custom styles for entry
-            let entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-white/5 ${borderColor}`;
-
-            if (move.type === 'place') {
-              message = `${playerName} placed a stone at ${coord}`;
-            } else if (move.type === 'capture') {
-              message = `${playerName} captured stone at ${coord}`;
-              entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-eclipse-highlight/10 border-l-eclipse-highlight text-eclipse-highlight`;
-            }
-
-            const messageParts = parseMessageWithCoordinates(message);
-
-            return (
-              <div key={index} className={entryBaseClass}>
-                {messageParts.map((part, partIndex) => {
-                  if (part.type === 'coordinate') {
-                    return (
-                      <span
-                        key={partIndex}
-                        className={`cursor-pointer text-eclipse-highlight underline decoration-eclipse-highlight/80 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/15' : ''}`}
-                        onMouseEnter={() => handleCoordinateHover(part.content)}
-                        onMouseLeave={handleCoordinateLeave}
-                        onTouchStart={(e) => {
-                          e.preventDefault();
-                          handleCoordinateClick(part.content);
-                        }}
-                        onClick={() => handleCoordinateClick(part.content)}
-                      >
-                        {part.content}
-                      </span>
-                    );
-                  }
-                  return <span key={partIndex} className="opacity-90">{part.content}</span>;
-                })}
+    <div className="shrink-0 max-h-32 min-h-[80px]">
+      <div className="w-full h-full flex gap-2">
+        {/* Left panel: System Log */}
+        <div className="flex-1 min-w-0 p-3 flex flex-col bg-black/30 backdrop-blur-md rounded-xl border border-white/5 shadow-inner">
+          <div className="flex items-center gap-3 mb-2 px-1">
+            <h3 className="text-xs font-bold text-white/50 uppercase tracking-widest">System Log</h3>
+            <label className="flex items-center gap-2 cursor-pointer group select-none">
+              <div className={`w-3 h-3 rounded-full border border-white/20 transition-colors ${showCoordinates ? 'bg-eclipse-accent border-eclipse-accent' : 'bg-transparent group-hover:border-white/40'}`}>
+                {showCoordinates && <div className="w-full h-full flex items-center justify-center text-[8px] text-white">✓</div>}
               </div>
-            );
-          })}
-          {gameState.lunarPhase !== null && gameState.turnCount > 0 && (
-            <div className="text-[10px] py-1 px-2 border-l-2 border-l-eclipse-gold bg-eclipse-gold/5 text-eclipse-gold/80 rounded-r">
-              Lunar Phase rotated to sector {gameState.lunarPhase + 1}
-            </div>
-          )}
+              <input
+                type="checkbox"
+                checked={showCoordinates}
+                onChange={(e) => handleToggleCoordinates(e.target.checked)}
+                className="hidden"
+              />
+              <span className="text-[10px] text-white/40 font-medium group-hover:text-white/60 transition-colors">Coordinates</span>
+            </label>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent pr-2 select-text" ref={logRef}>
+            {gameState.moveHistory.length === 0 && (
+              <div className="text-xs text-white/30 italic px-2">
+                Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.
+              </div>
+            )}
+            {gameState.moveHistory.map((move, index) => {
+              const playerName = move.player === 'white' ? 'White' : 'Black';
+              const coord = posToDisplayFormat(move.positions[0]);
+
+              let message = '';
+              const isWhite = move.player === 'white';
+              const borderColor = isWhite ? 'border-l-white' : 'border-l-eclipse-accent'; // Using eclipse-accent for black/purple
+
+              // Custom styles for entry
+              let entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-white/5 ${borderColor}`;
+
+              if (move.type === 'place') {
+                message = `${playerName} placed a stone at ${coord}`;
+              } else if (move.type === 'capture') {
+                message = `${playerName} captured stone at ${coord}`;
+                entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-eclipse-highlight/10 border-l-eclipse-highlight text-eclipse-highlight`;
+              }
+
+              const messageParts = parseMessageWithCoordinates(message);
+
+              return (
+                <div key={index} className={entryBaseClass}>
+                  {messageParts.map((part, partIndex) => {
+                    if (part.type === 'coordinate') {
+                      return (
+                        <span
+                          key={partIndex}
+                          className={`cursor-pointer text-eclipse-highlight underline decoration-eclipse-highlight/80 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/15' : ''}`}
+                          onMouseEnter={() => handleCoordinateHover(part.content)}
+                          onMouseLeave={handleCoordinateLeave}
+                          onTouchStart={(e) => {
+                            e.preventDefault();
+                            handleCoordinateClick(part.content);
+                          }}
+                          onClick={() => handleCoordinateClick(part.content)}
+                        >
+                          {part.content}
+                        </span>
+                      );
+                    }
+                    return <span key={partIndex} className="opacity-90">{part.content}</span>;
+                  })}
+                </div>
+              );
+            })}
+            {gameState.lunarPhase !== null && gameState.turnCount > 0 && (
+              <div className="text-[10px] py-1 px-2 border-l-2 border-l-eclipse-gold bg-eclipse-gold/5 text-eclipse-gold/80 rounded-r">
+                Lunar Phase rotated to sector {gameState.lunarPhase + 1}
+              </div>
+            )}
+          </div>
         </div>
 
+        {/* Right panel: Network */}
         {onlineInfo?.roomCode && (
-          <div className="w-1/2 min-w-[150px] max-w-[50%] bg-black/25 border border-white/10 rounded-xl p-2 backdrop-blur-md overflow-hidden">
-            <div className="text-[10px] font-black tracking-[0.14em] uppercase text-white/60">Online</div>
-            <div className="mt-1 max-h-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+          <div className="flex-1 min-w-0 p-3 flex flex-col bg-black/30 backdrop-blur-md rounded-xl border border-white/5 shadow-inner">
+            <div className="flex items-center gap-3 mb-2 px-1">
+              <h3 className="text-xs font-bold text-white/50 uppercase tracking-widest">Network</h3>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent select-text">
               <div className="grid grid-cols-[auto,1fr] gap-x-2 gap-y-1 text-[10px] leading-snug">
                 <div className="text-white/40 font-black uppercase tracking-[0.12em]">Room</div>
                 <div className="text-white/85 font-black tracking-[0.14em] min-w-0 break-words">{onlineInfo.roomCode}</div>
@@ -209,6 +216,16 @@ function GameLog({
                 <div className="text-white/55 font-semibold min-w-0 break-words">
                   {onlineInfo.connected ? 'connected' : 'connecting…'}
                 </div>
+
+                {onlineInfo.debug?.lastType && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Last</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastType}
+                      {onlineInfo.debug.lastSnapshotVersion !== null ? ` (${onlineInfo.debug.lastSnapshotVersion})` : ''}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

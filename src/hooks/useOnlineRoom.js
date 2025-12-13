@@ -42,6 +42,7 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
     black: null,
   });
   const [snapshot, setSnapshot] = useState(null); // { version, state }
+  const [debug, setDebug] = useState({ lastType: null, lastSnapshotVersion: null });
 
   const send = useCallback((msg) => {
     const sock = socketRef.current;
@@ -85,6 +86,7 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
         return;
       }
       if (!data || typeof data.type !== 'string') return;
+      setDebug((prev) => ({ ...prev, lastType: data.type }));
 
       if (data.type === 'init') {
         setRole({ seat: data.seat || 'connecting' });
@@ -103,6 +105,7 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
         }));
       } else if (data.type === 'snapshot') {
         setSnapshot(data.snapshot);
+        setDebug((prev) => ({ ...prev, lastSnapshotVersion: data.snapshot?.version ?? null }));
       }
     };
 
@@ -129,6 +132,7 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
     role,
     roster,
     snapshot,
+    debug,
     sendSnapshot,
     requestState,
     send,

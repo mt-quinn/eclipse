@@ -155,8 +155,9 @@ function App() {
     if (!online.connected) return;
     if (online.snapshot) return;
     if (online.role.seat !== 'white') return; // first seat publishes initial state
-    pendingOnlineSendRef.current = true;
-  }, [gameMode, online.connected, online.role.seat, online.snapshot]);
+    // Send immediately so joiners always get a snapshot (avoid relying on local moves).
+    online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.getState()) });
+  }, [gameMode, online.connected, online.role.seat, online.snapshot, online, game]);
 
   // Send snapshot after state updates have actually applied (prevents stale-state sends).
   useEffect(() => {
@@ -169,6 +170,18 @@ function App() {
     pendingOnlineSendRef.current = false;
     online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.gameState) });
   }, [gameMode, online.connected, online.role.seat, online, game.gameState]);
+
+  const onlinePlaceStone = (player, pos) => {
+    const res = game.placeStone(player, pos);
+    if (gameMode === 'online' && res?.success) pendingOnlineSendRef.current = true;
+    return res;
+  };
+
+  const onlineCaptureStone = (player, pos) => {
+    const ok = game.captureStone(player, pos);
+    if (gameMode === 'online' && ok) pendingOnlineSendRef.current = true;
+    return ok;
+  };
 
   const onlineProcessTurn = () => {
     game.processTurn();
@@ -220,8 +233,8 @@ function App() {
               gameState={game.gameState}
               gameMode={gameMode}
               aiDifficulty={aiDifficulty}
-              placeStone={game.placeStone}
-              captureStone={game.captureStone}
+              placeStone={gameMode === 'online' ? onlinePlaceStone : game.placeStone}
+              captureStone={gameMode === 'online' ? onlineCaptureStone : game.captureStone}
               processTurn={gameMode === 'online' ? onlineProcessTurn : game.processTurn}
               getValidMoves={game.getValidMovesForPlayer}
               showCoordinates={showCoordinates}
@@ -252,6 +265,7 @@ function App() {
               seat: online.role.seat,
               roster: online.roster,
               connected: online.connected,
+              debug: online.debug,
             } : null}
           />
         </div>

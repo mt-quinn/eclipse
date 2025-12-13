@@ -50,6 +50,8 @@ export default class Server implements Party.Server {
 
     // If a host connects, force-claim the white seat (anti-desync > anti-cheat).
     if (intent === "host") {
+      // Treat "host" as starting a fresh session for this room code.
+      this.state.snapshot = null;
       this.state.seats.white = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
       seat = "white";
       // If this client was previously black, clear that reservation.
