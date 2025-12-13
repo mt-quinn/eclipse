@@ -3,7 +3,7 @@ import EclipseLogo from '../EclipseLogo/EclipseLogo';
 import RulesModal from '../RulesModal/RulesModal';
 import OnlineModal from '../OnlineModal/OnlineModal';
 
-function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName, onlineHost }) {
+function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName, onlineHost, onSetOnlineHost }) {
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const howToPlayBtnRef = useRef(null);
   const [onlineOpen, setOnlineOpen] = useState(false);
@@ -86,6 +86,7 @@ function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName, on
               ignoreRefs={[onlineBtnRef]}
               defaultName={defaultPlayerName}
               onlineHost={onlineHost}
+              onSetOnlineHost={onSetOnlineHost}
               onJoin={({ name, roomCode }) => {
                 setOnlineOpen(false);
                 onStartGame?.('online', { name, roomCode });

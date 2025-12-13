@@ -36,15 +36,15 @@ function App() {
       return '';
     }
   });
-  const onlineHost = (() => {
-    const envHost = (import.meta.env.VITE_PARTYKIT_HOST || '').trim();
-    if (envHost) return envHost;
+  const [partykitHostOverride, setPartykitHostOverride] = useState(() => {
     try {
       return (localStorage.getItem('eclipse.partykitHost') || '').trim();
     } catch {
       return '';
     }
-  })();
+  });
+  const envHost = (import.meta.env.VITE_PARTYKIT_HOST || '').trim();
+  const onlineHost = envHost || partykitHostOverride;
   const online = useOnlineRoom({
     host: onlineHost,
     roomCode: gameMode === 'online' ? onlineRoomCode : null,
@@ -171,6 +171,15 @@ function App() {
         onDifficultyChange={setAiDifficulty}
         aiName={aiName}
         onlineHost={onlineHost}
+        onSetOnlineHost={(h) => {
+          const next = (h || '').trim();
+          setPartykitHostOverride(next);
+          try {
+            localStorage.setItem('eclipse.partykitHost', next);
+          } catch {
+            // ignore
+          }
+        }}
       />
     );
   }

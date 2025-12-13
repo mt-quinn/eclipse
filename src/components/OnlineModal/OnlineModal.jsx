@@ -13,12 +13,14 @@ export default function OnlineModal({
   ignoreRefs = [],
   defaultName = '',
   onlineHost = '',
+  onSetOnlineHost,
   onJoin, // ({ name, roomCode })
 }) {
   const panelRef = useRef(null);
   const [name, setName] = useState(defaultName);
   const [roomCode, setRoomCode] = useState('');
   const [error, setError] = useState(null);
+  const [hostDraft, setHostDraft] = useState(onlineHost || '');
 
   const normalizedRoom = useMemo(() => (roomCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10), [roomCode]);
 
@@ -48,6 +50,8 @@ export default function OnlineModal({
 
   if (!open) return null;
 
+  const resolvedHost = (onlineHost || '').trim();
+
   const ensureName = () => {
     const n = (name || '').trim().slice(0, 18);
     if (!n) {
@@ -58,8 +62,8 @@ export default function OnlineModal({
   };
 
   const doJoin = () => {
-    if (!onlineHost) {
-      setError('Online is not configured (missing PartyKit host).');
+    if (!resolvedHost) {
+      setError('Please set the PartyKit host first.');
       return;
     }
     const n = ensureName();
@@ -78,8 +82,8 @@ export default function OnlineModal({
   };
 
   const doHost = () => {
-    if (!onlineHost) {
-      setError('Online is not configured (missing PartyKit host).');
+    if (!resolvedHost) {
+      setError('Please set the PartyKit host first.');
       return;
     }
     const n = ensureName();
@@ -111,11 +115,40 @@ export default function OnlineModal({
       </div>
 
       <div className="space-y-3">
-        {!onlineHost && (
-          <div className="text-[11px] text-red-200 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2 text-center">
-            Online is not configured. Set <span className="font-black">VITE_PARTYKIT_HOST</span> on Vercel.
+        <div className="bg-black/25 border border-white/10 rounded-xl p-2">
+          <div className="text-[10px] font-black tracking-[0.14em] uppercase text-white/60">PartyKit Host</div>
+          <div className="mt-1 flex items-stretch gap-2">
+            <input
+              type="text"
+              value={hostDraft}
+              placeholder="https://your-app.partykit.dev"
+              inputMode="url"
+              autoComplete="off"
+              className="min-w-0 flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[14px] leading-5 text-white/90 placeholder:text-white/25 focus:outline-none focus:border-white/25"
+              onChange={(e) => setHostDraft(e.currentTarget.value)}
+              onFocus={(e) => {
+                const x = window.scrollX;
+                const y = window.scrollY;
+                void e.currentTarget.offsetHeight;
+                requestAnimationFrame(() => window.scrollTo(x, y));
+              }}
+            />
+            <button
+              className="px-3 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-[11px] font-black uppercase tracking-[0.16em] text-white/80 transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
+              type="button"
+              onClick={() => {
+                const next = (hostDraft || '').trim();
+                onSetOnlineHost?.(next);
+                setError(null);
+              }}
+            >
+              Set
+            </button>
           </div>
-        )}
+          <div className="mt-1 text-[10px] text-white/40">
+            Using: <span className="font-semibold text-white/70">{resolvedHost || '—'}</span>
+          </div>
+        </div>
         <div>
           <div className="text-[10px] font-black tracking-[0.16em] text-white/55 uppercase mb-2 select-none">
             Username
