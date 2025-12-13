@@ -1,10 +1,18 @@
-import { useRef, useEffect } from 'react';
-import { posToDisplayFormat } from '../../utils/boardUtils';
-import './GameLog.css';
+import { useRef, useEffect, useState } from 'react';
+import { posToDisplayFormat, displayFormatToPos } from '../../utils/boardUtils';
+// import './GameLog.css'; // Removed
 
-function GameLog({ gameState }) {
+function GameLog({ gameState, onCoordinateHighlight, showCoordinates: externalShowCoordinates, onShowCoordinatesChange }) {
   const logRef = useRef(null);
-  const entriesRef = useRef([]);
+  const [showCoordinates, setShowCoordinates] = useState(externalShowCoordinates || false);
+  const [highlightedCoord, setHighlightedCoord] = useState(null);
+
+  // Sync with external state if provided
+  useEffect(() => {
+    if (externalShowCoordinates !== undefined) {
+      setShowCoordinates(externalShowCoordinates);
+    }
+  }, [externalShowCoordinates]);
 
   useEffect(() => {
     // Auto-scroll to bottom
@@ -13,51 +21,150 @@ function GameLog({ gameState }) {
     }
   }, [gameState.moveHistory]);
 
-  // Generate log entries from game state
-  useEffect(() => {
-    // This would be populated by game actions
-    // For now, we'll show basic status
-  }, [gameState]);
-
-  const formatMessage = (entry) => {
-    if (entry.includes('R') && entry.includes('S')) {
-      // Has coordinates - could highlight them
-      return entry;
+  const handleToggleCoordinates = (checked) => {
+    setShowCoordinates(checked);
+    if (onShowCoordinatesChange) {
+      onShowCoordinatesChange(checked);
     }
-    return entry;
+  };
+
+  // ... (Coordinate handling logic remains distinct, but styles change)
+  const handleCoordinateHover = (coord) => {
+    const pos = displayFormatToPos(coord);
+    if (pos) {
+      setHighlightedCoord(coord);
+      if (onCoordinateHighlight) {
+        onCoordinateHighlight(pos);
+      }
+    }
+  };
+
+  const handleCoordinateLeave = () => {
+    setHighlightedCoord(null);
+    if (onCoordinateHighlight) {
+      onCoordinateHighlight(null);
+    }
+  };
+
+  const handleCoordinateClick = (coord) => {
+    if (!showCoordinates) handleToggleCoordinates(true);
+    const pos = displayFormatToPos(coord);
+    if (pos && onCoordinateHighlight) {
+      onCoordinateHighlight(pos);
+      setTimeout(() => {
+        setHighlightedCoord(null);
+        if (onCoordinateHighlight) onCoordinateHighlight(null);
+      }, 2000);
+    }
+  };
+
+  const parseMessageWithCoordinates = (message) => {
+    // ... (Logic same as before, omitted for brevity in thought but included in replacement)
+    const coordPattern = /R[1-3]S[1-6]/g;
+    const parts = [];
+    let lastIndex = 0;
+    let match;
+
+    while ((match = coordPattern.exec(message)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push({
+          type: 'text',
+          content: message.slice(lastIndex, match.index),
+        });
+      }
+      parts.push({
+        type: 'coordinate',
+        content: match[0],
+        pos: displayFormatToPos(match[0]),
+      });
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < message.length) {
+      parts.push({
+        type: 'text',
+        content: message.slice(lastIndex),
+      });
+    }
+    if (parts.length === 0) {
+      parts.push({
+        type: 'text',
+        content: message,
+      });
+    }
+    return parts;
   };
 
   return (
-    <div className="game-log-container glass">
-      <div className="game-log-header">
-        <h3 className="game-log-title">Game Log</h3>
+    <div className="shrink-0 max-h-32 min-h-[80px] p-3 flex flex-col bg-black/30 backdrop-blur-md rounded-xl border border-white/5 shadow-inner">
+      <div className="flex justify-between items-center mb-2 px-1">
+        <h3 className="text-xs font-bold text-white/50 uppercase tracking-widest">System Log</h3>
+        <label className="flex items-center gap-2 cursor-pointer group">
+          <div className={`w-3 h-3 rounded-full border border-white/20 transition-colors ${showCoordinates ? 'bg-eclipse-accent border-eclipse-accent' : 'bg-transparent group-hover:border-white/40'}`}>
+            {showCoordinates && <div className="w-full h-full flex items-center justify-center text-[8px] text-white">✓</div>}
+          </div>
+          <input
+            type="checkbox"
+            checked={showCoordinates}
+            onChange={(e) => handleToggleCoordinates(e.target.checked)}
+            className="hidden"
+          />
+          <span className="text-[10px] text-white/40 font-medium group-hover:text-white/60 transition-colors">Coordinates</span>
+        </label>
       </div>
-      <div className="game-log-content" ref={logRef}>
+
+      <div className="flex-1 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent pr-1" ref={logRef}>
         {gameState.moveHistory.length === 0 && (
-          <div className="log-entry">Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.</div>
+          <div className="text-xs text-white/30 italic px-2">
+            Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.
+          </div>
         )}
         {gameState.moveHistory.map((move, index) => {
           const playerName = move.player === 'white' ? 'White' : 'Black';
           const coord = posToDisplayFormat(move.positions[0]);
-          
+
           let message = '';
-          let className = `log-entry ${move.player}-move`;
-          
+          const isWhite = move.player === 'white';
+          const borderColor = isWhite ? 'border-l-white' : 'border-l-eclipse-accent'; // Using eclipse-accent for black/purple
+
+          // Custom styles for entry
+          let entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-white/5 ${borderColor}`;
+
           if (move.type === 'place') {
             message = `${playerName} placed a stone at ${coord}`;
           } else if (move.type === 'capture') {
             message = `${playerName} captured stone at ${coord}`;
-            className += ' capture';
+            entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-eclipse-highlight/10 border-l-eclipse-highlight text-eclipse-highlight`;
           }
-          
+
+          const messageParts = parseMessageWithCoordinates(message);
+
           return (
-            <div key={index} className={className}>
-              {message}
+            <div key={index} className={entryBaseClass}>
+              {messageParts.map((part, partIndex) => {
+                if (part.type === 'coordinate') {
+                  return (
+                    <span
+                      key={partIndex}
+                      className={`cursor-pointer underline decoration-white/30 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/20 text-eclipse-highlight' : ''}`}
+                      onMouseEnter={() => handleCoordinateHover(part.content)}
+                      onMouseLeave={handleCoordinateLeave}
+                      onTouchStart={(e) => {
+                        e.preventDefault();
+                        handleCoordinateClick(part.content);
+                      }}
+                      onClick={() => handleCoordinateClick(part.content)}
+                    >
+                      {part.content}
+                    </span>
+                  );
+                }
+                return <span key={partIndex} className="opacity-90">{part.content}</span>;
+              })}
             </div>
           );
         })}
         {gameState.lunarPhase !== null && gameState.turnCount > 0 && (
-          <div className="log-entry lunar-phase">
+          <div className="text-[10px] py-1 px-2 border-l-2 border-l-eclipse-gold bg-eclipse-gold/5 text-eclipse-gold/80 rounded-r">
             Lunar Phase rotated to sector {gameState.lunarPhase + 1}
           </div>
         )}
@@ -67,4 +174,3 @@ function GameLog({ gameState }) {
 }
 
 export default GameLog;
-

@@ -3,7 +3,6 @@ import { PLAYERS, GAME_RULES, MOVE_TYPES } from '../constants/gameConstants';
 import { posToKey, keyToPos, getAdjacentPositions } from '../utils/boardUtils';
 import { 
   getChargedStones, 
-  getCapturableStones, 
   checkVictory, 
   checkForDraw,
   getValidMoves,

@@ -1,13 +1,16 @@
 /* Charged stone glow animation */
 @keyframes charged-pulse {
   0%, 100% {
-    filter: drop-shadow(0 0 2px var(--charged-stone-glow))
-            drop-shadow(0 0 4px var(--charged-stone-glow));
+    filter: drop-shadow(0 0 4px var(--charged-stone-glow))
+            drop-shadow(0 0 8px var(--charged-stone-glow))
+            drop-shadow(0 0 12px var(--charged-stone-glow))
+            drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
   }
   50% {
-    filter: drop-shadow(0 0 3px var(--charged-stone-glow))
-            drop-shadow(0 0 6px var(--charged-stone-glow))
-            drop-shadow(0 0 8px var(--charged-stone-glow));
+    filter: drop-shadow(0 0 6px var(--charged-stone-glow))
+            drop-shadow(0 0 12px var(--charged-stone-glow))
+            drop-shadow(0 0 18px var(--charged-stone-glow))
+            drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
   }
 }
 
@@ -119,6 +122,42 @@
 
 .fade-in {
   animation: fade-in 0.3s ease-in;
+}
+
+/* Locked click feedback */
+@keyframes locked-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(1);
+  }
+}
+
+.locked-text {
+  animation: locked-pop 0.85s ease-out forwards;
+}
+
+/* AI move subtitle (SVG text) */
+@keyframes ai-move-subtitle-svg {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.ai-move-subtitle-svg {
+  animation: ai-move-subtitle-svg 3s ease-out forwards;
 }
 
 /* Slide up */

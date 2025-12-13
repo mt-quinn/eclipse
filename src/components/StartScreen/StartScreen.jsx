@@ -1,50 +1,94 @@
-import './StartScreen.css';
+import { useRef, useState } from 'react';
+import EclipseLogo from '../EclipseLogo/EclipseLogo';
+import RulesModal from '../RulesModal/RulesModal';
 
-function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange }) {
+function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName }) {
+  const [howToPlayOpen, setHowToPlayOpen] = useState(false);
+  const howToPlayBtnRef = useRef(null);
+
+  const safeAiName = (aiName || 'AI').trim().slice(0, 10);
+  const showCustomAiName = safeAiName && safeAiName.toLowerCase() !== 'ai';
+  const playAiLabel = showCustomAiName ? `Play vs. ${safeAiName}` : 'Play vs. AI';
+
   return (
-    <div className="start-screen">
-      <div className="start-content glass-strong">
-        <h1 className="start-title">ECLIPSE</h1>
-        <div className="game-rules glass">
-          <p><strong>Objective:</strong> Complete any ring with 6 stones of your color.</p>
-          <p><strong>Placement:</strong> Place one stone per turn on any empty node.</p>
-          <p><strong>Charging:</strong> The Lunar Phase charges stones in its sector.</p>
-          <p><strong>Capturing:</strong> Use 3 charged stones to capture adjacent opponent stones.</p>
-          <p><strong>Locking:</strong> Captured positions lock until the Lunar Phase unlocks them.</p>
-          <p><strong>Rotation:</strong> Lunar Phase rotates every 2 turns (or every turn if someone is skipped).</p>
+    <div className="w-full h-screen flex items-center justify-center bg-eclipse-bg p-6 relative overflow-hidden">
+      {/* Background Elements */}
+      <div className="absolute top-[-20%] left-[-20%] w-[70%] h-[70%] bg-eclipse-accent/10 blur-[120px] rounded-full pointer-events-none" />
+      <div className="absolute bottom-[-20%] right-[-20%] w-[70%] h-[70%] bg-eclipse-highlight/5 blur-[120px] rounded-full pointer-events-none" />
+
+      <div className="w-full max-w-md glass rounded-3xl z-10 flex flex-col items-center animate-fade-in border border-white/10 shadow-2xl px-7 py-8">
+        <div className="w-full flex flex-col items-center gap-2 mb-7">
+          <div className="text-5xl font-bold bg-gradient-to-r from-white via-eclipse-text to-eclipse-accent bg-clip-text text-transparent tracking-tighter drop-shadow-lg text-center">
+            <EclipseLogo className="tracking-tighter" />
+          </div>
+          <div className="text-[12px] text-white/45 font-semibold tracking-[0.24em] uppercase text-center select-none">
+            Strategic Lunar Puzzle
+          </div>
         </div>
-        <div className="mode-buttons">
-          <button 
-            className="btn btn-primary mode-button"
-            onClick={() => onStartGame('pvp')}
-          >
-            Human vs. Human
-          </button>
-          <div>
-            <button 
-              className="btn btn-primary mode-button"
+
+        <div className="w-full flex flex-col gap-3">
+          {/* Primary row: Play vs AI + difficulty (inline like before) */}
+          <div className="flex gap-2">
+            <button
+              className="flex-1 py-4 text-lg font-semibold bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 text-white rounded-2xl shadow-lg hover:shadow-purple-500/30 hover:-translate-y-0.5 transition-all duration-200 active:translate-y-0 border border-white/10"
               onClick={() => onStartGame('pve', aiDifficulty)}
             >
-              Play vs. AI
+              {playAiLabel}
             </button>
-            <select 
-              className="difficulty-select"
-              value={aiDifficulty}
-              onChange={(e) => onDifficultyChange(parseInt(e.target.value))}
-            >
-              <option value={1}>Easy</option>
-              <option value={2}>Medium</option>
-              <option value={3}>Hard</option>
-            </select>
+            <div className="relative w-[38%] min-w-[132px]">
+              <select
+                className="w-full h-full appearance-none bg-black/35 text-white text-center font-semibold rounded-2xl border border-white/10 focus:outline-none focus:border-eclipse-accent cursor-pointer px-2"
+                value={aiDifficulty}
+                onChange={(e) => onDifficultyChange(parseInt(e.target.value))}
+              >
+                <option value={1}>Easy</option>
+                <option value={2}>Medium</option>
+                <option value={3}>Hard</option>
+              </select>
+              <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-white/55 text-xs">
+                ▼
+              </div>
+            </div>
           </div>
-          <button 
-            className="btn mode-button"
+
+          {/* Secondary: Local Multiplayer */}
+          <button
+            className="w-full py-4 text-lg font-semibold bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 text-white rounded-2xl shadow-lg hover:shadow-purple-500/30 hover:-translate-y-0.5 transition-all duration-200 active:translate-y-0 border border-white/10"
+            onClick={() => onStartGame('pvp')}
+          >
+            Local Multiplayer
+          </button>
+
+          {/* Tertiary (kept): Online */}
+          <button
+            className="w-full py-4 text-lg font-semibold bg-gradient-to-r from-white/10 to-white/5 text-white/55 rounded-2xl shadow-lg border border-white/10 cursor-not-allowed opacity-70 saturate-0"
             onClick={() => onStartGame('online')}
             disabled
             title="Coming soon"
           >
-            Online Multiplayer
+            Online Multiplayer <span className="text-xs ml-2 opacity-50">(Coming Soon)</span>
           </button>
+
+          {/* How to Play */}
+          <div className="relative w-full">
+            <button
+              ref={howToPlayBtnRef}
+              className="w-full py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 rounded-2xl border border-white/15 shadow-lg hover:shadow-sky-500/25 hover:-translate-y-0.5 transition-all duration-200 active:translate-y-0"
+              onClick={() => setHowToPlayOpen((v) => !v)}
+            >
+              How to Play
+            </button>
+            <RulesModal
+              open={howToPlayOpen}
+              onClose={() => setHowToPlayOpen(false)}
+              ignoreRefs={[howToPlayBtnRef]}
+              showAiNameControls={false}
+              heading="How to Play"
+              // Open upward + constrain height so it always fits within the viewport.
+              panelClassName="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-[340px] max-w-[90vw] max-h-[70vh] overflow-y-auto glass rounded-2xl border border-white/10 shadow-2xl p-3 z-40"
+              panelStyle={{ backgroundColor: 'rgba(18, 24, 45, 0.92)' }}
+            />
+          </div>
         </div>
       </div>
     </div>

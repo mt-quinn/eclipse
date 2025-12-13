@@ -1,25 +1,68 @@
-import './GameOverModal.css';
+import { useEffect, useRef } from 'react';
 
-function GameOverModal({ winner, onNewGame }) {
-  const title = winner 
+function GameOverModal({ winner, open, onClose, onPlayAgain }) {
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      if (!panel.contains(e.target)) onClose?.();
+    };
+    // Capture phase so we don't block board interaction (similar to Legend).
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const title = winner
     ? `${winner.charAt(0).toUpperCase() + winner.slice(1)} Wins!`
     : 'Game Over - Draw';
-  
+
   const message = winner
     ? `${winner.charAt(0).toUpperCase() + winner.slice(1)} has caused an Eclipse around one of the rings.`
     : 'The game has ended in a draw. No valid moves remain for either player.';
 
+  const isWhite = winner === 'white';
+  const isBlack = winner === 'black';
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content glass-strong">
-        <h2 className={`modal-title ${winner ? `player-${winner}` : ''}`}>
+    <div className="fixed inset-0 z-40 pointer-events-none">
+      <div
+        ref={panelRef}
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] max-w-[85vw] glass rounded-2xl border border-white/10 shadow-2xl p-4 pointer-events-auto"
+      >
+        <div className={`w-full h-1.5 rounded-full mb-3 ${isWhite ? 'bg-white/70' : isBlack ? 'bg-eclipse-accent/70' : 'bg-gray-500/60'} shadow-[0_0_18px_rgba(255,255,255,0.12)]`} />
+
+        <div className={`text-xl font-black mb-2 text-center ${isWhite ? 'text-white' : isBlack ? 'text-eclipse-accent' : 'text-gray-200'}`}>
           {title}
-        </h2>
-        <p className="modal-message">{message}</p>
-        <div className="modal-buttons">
-          <button className="btn btn-primary" onClick={onNewGame}>
-            New Game
+        </div>
+        <div className="text-sm text-white/70 text-center leading-relaxed mb-4">
+          {message}
+        </div>
+
+        <div className="flex justify-center">
+          <button
+            className="px-6 py-3 bg-eclipse-card hover:bg-white/10 border border-white/10 rounded-xl text-[11px] font-bold uppercase tracking-wide text-white transition-all active:scale-95 shadow-lg whitespace-nowrap"
+            onClick={onPlayAgain}
+          >
+            Play Again
           </button>
+        </div>
+
+        <div className="mt-2 text-[11px] text-white/35 text-center select-none">
+          Tap outside to dismiss
         </div>
       </div>
     </div>

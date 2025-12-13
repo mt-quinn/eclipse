@@ -1,7 +1,7 @@
 // Board configuration
 export const BOARD_CONFIG = {
-  CENTER_X: 300,
-  CENTER_Y: 300,
+  CENTER_X: 325,
+  CENTER_Y: 325,
   RINGS: [
     { radius: 100, label: 'R1' },
     { radius: 200, label: 'R2' },
@@ -10,6 +10,7 @@ export const BOARD_CONFIG = {
   SECTORS: 6,
   SECTOR_ANGLES: [0, 60, 120, 180, 240, 300], // Degrees from top (12 o'clock)
   LUNAR_CONE_WIDTH: 20, // Degrees (10° each side)
+  VIEWBOX_SIZE: 650, // Increased to prevent clipping
 };
 
 // Game rules

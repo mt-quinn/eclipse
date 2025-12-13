@@ -1,6 +1,6 @@
 import { GAME_RULES, PLAYERS, AI_DIFFICULTY } from '../constants/gameConstants';
-import { posToKey, keyToPos, getAdjacentPositions, isAdjacentToPlayerStone } from './boardUtils';
-import { getChargedStones, getCapturableStones, checkVictory } from './gameLogic';
+import { posToKey, getAdjacentPositions } from './boardUtils';
+import { getChargedStones, getCapturableStones } from './gameLogic';
 
 /**
  * AI player implementation with three difficulty levels
@@ -19,7 +19,12 @@ export class AIPlayer {
     const { board, lockedSpaces, initialSetup } = gameState;
     
     if (initialSetup) {
-      return this.chooseInitialPlacement(board, lockedSpaces);
+      const move = this.chooseInitialPlacement(board, lockedSpaces);
+      // Ensure move has the correct format
+      if (move && move.pos) {
+        return { pos: move.pos, type: 'place' };
+      }
+      return move;
     }
     
     const moves = this.getValidMoves(board, lockedSpaces);
@@ -196,7 +201,7 @@ export class AIPlayer {
    * Check if position is part of a potential ring
    */
   isPartOfPotentialRing(board, player, pos) {
-    const [ring, sector] = pos;
+    const [ring] = pos;
     let count = 0;
     let gap = false;
     for (let s = 0; s < 6; s++) {
@@ -257,12 +262,16 @@ export class AIPlayer {
    */
   chooseInitialPlacement(board, lockedSpaces) {
     const validMoves = this.getValidMoves(board, lockedSpaces, true);
+    if (validMoves.length === 0) return null;
+    
     const middleRingMoves = validMoves.filter(move => move.pos[0] === 1);
     
     if (middleRingMoves.length > 0) {
-      return middleRingMoves[Math.floor(Math.random() * middleRingMoves.length)];
+      const move = middleRingMoves[Math.floor(Math.random() * middleRingMoves.length)];
+      return { pos: move.pos, type: 'place' };
     }
-    return validMoves[Math.floor(Math.random() * validMoves.length)];
+    const move = validMoves[Math.floor(Math.random() * validMoves.length)];
+    return { pos: move.pos, type: 'place' };
   }
 
   /**

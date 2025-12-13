@@ -16,7 +16,7 @@ export function useAI(gameState, gameMode, aiDifficulty, placeStone, captureSton
       initialSetup: gameState.initialSetup,
     });
     
-    if (!move) {
+    if (!move || !move.pos) {
       // No valid moves - let processTurn handle it
       processTurn();
       return;
@@ -28,13 +28,18 @@ export function useAI(gameState, gameMode, aiDifficulty, placeStone, captureSton
         setTimeout(() => {
           processTurn();
         }, 800);
+      } else {
+        processTurn();
       }
     } else {
+      // Default to 'place' if type is not specified (for initial setup)
       const result = placeStone(PLAYERS.BLACK, move.pos);
       if (result.success) {
         setTimeout(() => {
           processTurn();
         }, 300);
+      } else {
+        processTurn();
       }
     }
   }, [gameState, gameMode, aiDifficulty, placeStone, captureStone, processTurn]);

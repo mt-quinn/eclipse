@@ -1,5 +1,5 @@
 import { GAME_RULES, PLAYERS } from '../constants/gameConstants';
-import { posToKey, keyToPos, getAdjacentPositions, isAdjacentToPlayerStone } from './boardUtils';
+import { posToKey, keyToPos, isAdjacentToPlayerStone } from './boardUtils';
 
 /**
  * Check if a placement is valid
