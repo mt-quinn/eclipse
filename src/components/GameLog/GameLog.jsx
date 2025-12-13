@@ -185,6 +185,9 @@ function GameLog({
               <span className="font-black text-white/90">{onlineInfo.roomCode}</span>{' '}
             <span className="text-white/45">({onlineInfo.seat || 'connecting'})</span>
             </div>
+            <div className="mt-0.5 text-[10px] text-white/35">
+              Turn: <span className="font-semibold text-white/55">{gameState.currentPlayer}</span>
+            </div>
             <div className="mt-1 text-[11px] text-white/65 leading-snug">
               <div>
                 {onlineInfo.roster?.white?.name ? `White: ${onlineInfo.roster.white.name}${onlineInfo.roster.white.connected ? '' : ' (offline)'}` : 'White: —'}

@@ -1504,7 +1504,7 @@ function GameBoard({
     }
     if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
       const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'WAIT');
+      createLockedAnimation(coords.x, coords.y, 'CONNECT');
       return;
     }
     if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
@@ -1557,7 +1557,7 @@ function GameBoard({
     }
     if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
       const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'WAIT');
+      createLockedAnimation(coords.x, coords.y, 'CONNECT');
       return;
     }
     if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
