@@ -357,112 +357,46 @@ function GameBoard({
     lunarGradient.appendChild(lunarStop2);
     defs.appendChild(lunarGradient);
 
-    // Lunar "glass" filter: refract + blur background and add specular highlights.
-    // Note: This approximates a system "liquid glass" look using SVG filter primitives.
+    // Lunar "glass" filter (PERF): keep a cheap glow/shadow.
+    // Mobile browsers struggle with refraction/specular lighting stacks during animation,
+    // so we intentionally avoid feTurbulence/feDisplacementMap/feSpecularLighting here.
     const lunarGlass = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
     lunarGlass.setAttribute('id', 'lunarGlass');
-    lunarGlass.setAttribute('x', '-25%');
-    lunarGlass.setAttribute('y', '-25%');
-    lunarGlass.setAttribute('width', '150%');
-    lunarGlass.setAttribute('height', '150%');
+    lunarGlass.setAttribute('x', '-15%');
+    lunarGlass.setAttribute('y', '-15%');
+    lunarGlass.setAttribute('width', '130%');
+    lunarGlass.setAttribute('height', '130%');
     lunarGlass.setAttribute('color-interpolation-filters', 'sRGB');
 
-    // Blur the backdrop (behind the cone). Many browsers support BackgroundImage here.
-    const bgBlur = document.createElementNS('http://www.w3.org/2000/svg', 'feGaussianBlur');
-    bgBlur.setAttribute('in', 'BackgroundImage');
-    bgBlur.setAttribute('stdDeviation', '3.2');
-    bgBlur.setAttribute('result', 'bgBlur');
-    lunarGlass.appendChild(bgBlur);
+    // Outer soft shadow (depth)
+    const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'feDropShadow');
+    shadow.setAttribute('dx', '0');
+    shadow.setAttribute('dy', '3');
+    shadow.setAttribute('stdDeviation', '4');
+    shadow.setAttribute('flood-color', 'rgba(0,0,0,0.38)');
+    shadow.setAttribute('result', 'shadow');
+    lunarGlass.appendChild(shadow);
 
-    // Noise field for refraction
-    const turb = document.createElementNS('http://www.w3.org/2000/svg', 'feTurbulence');
-    turb.setAttribute('type', 'fractalNoise');
-    turb.setAttribute('baseFrequency', '0.012');
-    turb.setAttribute('numOctaves', '2');
-    turb.setAttribute('seed', '11');
-    turb.setAttribute('result', 'noise');
-    lunarGlass.appendChild(turb);
+    // Subtle cool glow (glass edge)
+    const glow = document.createElementNS('http://www.w3.org/2000/svg', 'feDropShadow');
+    glow.setAttribute('dx', '0');
+    glow.setAttribute('dy', '0');
+    glow.setAttribute('stdDeviation', '3');
+    glow.setAttribute('flood-color', 'rgba(170, 210, 255, 0.24)');
+    glow.setAttribute('result', 'glow');
+    lunarGlass.appendChild(glow);
 
-    // Displace blurred background by the noise field (refraction)
-    const disp = document.createElementNS('http://www.w3.org/2000/svg', 'feDisplacementMap');
-    disp.setAttribute('in', 'bgBlur');
-    disp.setAttribute('in2', 'noise');
-    disp.setAttribute('scale', '18');
-    disp.setAttribute('xChannelSelector', 'R');
-    disp.setAttribute('yChannelSelector', 'G');
-    disp.setAttribute('result', 'bgRefract');
-    lunarGlass.appendChild(disp);
-
-    // Slightly brighten/contrast the refracted background
-    const bgGrade = document.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
-    bgGrade.setAttribute('in', 'bgRefract');
-    bgGrade.setAttribute('type', 'matrix');
-    bgGrade.setAttribute(
-      'values',
-      '1.08 0 0 0 0  ' +
-      '0 1.08 0 0 0  ' +
-      '0 0 1.10 0 0  ' +
-      '0 0 0 1 0'
-    );
-    bgGrade.setAttribute('result', 'bgRefractGraded');
-    lunarGlass.appendChild(bgGrade);
-
-    // Clip refracted background to the cone shape
-    const bgIn = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
-    bgIn.setAttribute('in', 'bgRefractGraded');
-    bgIn.setAttribute('in2', 'SourceAlpha');
-    bgIn.setAttribute('operator', 'in');
-    bgIn.setAttribute('result', 'lensBg');
-    lunarGlass.appendChild(bgIn);
-
-    // Specular highlights (glass sheen)
-    const spec = document.createElementNS('http://www.w3.org/2000/svg', 'feSpecularLighting');
-    spec.setAttribute('in', 'SourceAlpha');
-    spec.setAttribute('surfaceScale', '2.2');
-    spec.setAttribute('specularConstant', '0.85');
-    spec.setAttribute('specularExponent', '28');
-    spec.setAttribute('lighting-color', 'white');
-    spec.setAttribute('result', 'spec');
-    const light = document.createElementNS('http://www.w3.org/2000/svg', 'fePointLight');
-    light.setAttribute('x', String(BOARD_CONFIG.CENTER_X - 220));
-    light.setAttribute('y', String(BOARD_CONFIG.CENTER_Y - 260));
-    light.setAttribute('z', '380');
-    spec.appendChild(light);
-    lunarGlass.appendChild(spec);
-
-    const specIn = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
-    specIn.setAttribute('in', 'spec');
-    specIn.setAttribute('in2', 'SourceAlpha');
-    specIn.setAttribute('operator', 'in');
-    specIn.setAttribute('result', 'specMasked');
-    lunarGlass.appendChild(specIn);
-
-    // Cool tint wash (very subtle)
-    const tint = document.createElementNS('http://www.w3.org/2000/svg', 'feFlood');
-    tint.setAttribute('flood-color', 'rgba(170, 210, 255, 0.16)');
-    tint.setAttribute('result', 'tint');
-    lunarGlass.appendChild(tint);
-    const tintIn = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
-    tintIn.setAttribute('in', 'tint');
-    tintIn.setAttribute('in2', 'SourceAlpha');
-    tintIn.setAttribute('operator', 'in');
-    tintIn.setAttribute('result', 'tintMasked');
-    lunarGlass.appendChild(tintIn);
-
-    // Merge: refracted background + tint + specular + original stroke/fill
+    // Merge: shadow + glow + original
     const merge = document.createElementNS('http://www.w3.org/2000/svg', 'feMerge');
     const m1 = document.createElementNS('http://www.w3.org/2000/svg', 'feMergeNode');
-    m1.setAttribute('in', 'lensBg');
+    m1.setAttribute('in', 'shadow');
     const m2 = document.createElementNS('http://www.w3.org/2000/svg', 'feMergeNode');
-    m2.setAttribute('in', 'tintMasked');
+    m2.setAttribute('in', 'glow');
     const m3 = document.createElementNS('http://www.w3.org/2000/svg', 'feMergeNode');
-    m3.setAttribute('in', 'specMasked');
-    const m4 = document.createElementNS('http://www.w3.org/2000/svg', 'feMergeNode');
-    m4.setAttribute('in', 'SourceGraphic');
+    m3.setAttribute('in', 'SourceGraphic');
     merge.appendChild(m1);
     merge.appendChild(m2);
     merge.appendChild(m3);
-    merge.appendChild(m4);
     lunarGlass.appendChild(merge);
 
     defs.appendChild(lunarGlass);
