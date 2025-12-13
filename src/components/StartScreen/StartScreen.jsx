@@ -1,10 +1,21 @@
 import { useRef, useState } from 'react';
 import EclipseLogo from '../EclipseLogo/EclipseLogo';
 import RulesModal from '../RulesModal/RulesModal';
+import OnlineModal from '../OnlineModal/OnlineModal';
 
 function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName }) {
   const [howToPlayOpen, setHowToPlayOpen] = useState(false);
   const howToPlayBtnRef = useRef(null);
+  const [onlineOpen, setOnlineOpen] = useState(false);
+  const onlineBtnRef = useRef(null);
+
+  const defaultPlayerName = (() => {
+    try {
+      return localStorage.getItem('eclipse.playerName') || '';
+    } catch {
+      return '';
+    }
+  })();
 
   const safeAiName = (aiName || 'AI').trim().slice(0, 10);
   const showCustomAiName = safeAiName && safeAiName.toLowerCase() !== 'ai';
@@ -60,14 +71,26 @@ function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName }) 
           </button>
 
           {/* Tertiary (kept): Online */}
-          <button
-            className="w-full py-4 text-lg font-semibold bg-gradient-to-r from-white/10 to-white/5 text-white/55 rounded-2xl shadow-lg border border-white/10 cursor-not-allowed opacity-70 saturate-0"
-            onClick={() => onStartGame('online')}
-            disabled
-            title="Coming soon"
-          >
-            Online Multiplayer <span className="text-xs ml-2 opacity-50">(Coming Soon)</span>
-          </button>
+          <div className="relative w-full">
+            <button
+              ref={onlineBtnRef}
+              className="w-full py-4 text-lg font-semibold bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 text-white rounded-2xl shadow-lg hover:shadow-purple-500/30 hover:-translate-y-0.5 transition-all duration-200 active:translate-y-0 border border-white/10"
+              onClick={() => setOnlineOpen((v) => !v)}
+            >
+              Online Multiplayer
+            </button>
+
+            <OnlineModal
+              open={onlineOpen}
+              onClose={() => setOnlineOpen(false)}
+              ignoreRefs={[onlineBtnRef]}
+              defaultName={defaultPlayerName}
+              onJoin={({ name, roomCode }) => {
+                setOnlineOpen(false);
+                onStartGame?.('online', { name, roomCode });
+              }}
+            />
+          </div>
 
           {/* How to Play */}
           <div className="relative w-full">

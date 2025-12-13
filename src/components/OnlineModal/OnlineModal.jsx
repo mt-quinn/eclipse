@@ -1,0 +1,184 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+function makeRoomCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 5; i += 1) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return out;
+}
+
+export default function OnlineModal({
+  open,
+  onClose,
+  ignoreRefs = [],
+  defaultName = '',
+  onJoin, // ({ name, roomCode })
+}) {
+  const panelRef = useRef(null);
+  const [name, setName] = useState(defaultName);
+  const [roomCode, setRoomCode] = useState('');
+  const [error, setError] = useState(null);
+
+  const normalizedRoom = useMemo(() => (roomCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10), [roomCode]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      for (const ref of ignoreRefs) {
+        const el = ref?.current;
+        if (el && el.contains(e.target)) return;
+      }
+      if (!panel.contains(e.target)) onClose?.();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [open, onClose, ignoreRefs]);
+
+  if (!open) return null;
+
+  const ensureName = () => {
+    const n = (name || '').trim().slice(0, 18);
+    if (!n) {
+      setError('Please enter a username.');
+      return null;
+    }
+    return n;
+  };
+
+  const doJoin = () => {
+    const n = ensureName();
+    if (!n) return;
+    if (!normalizedRoom) {
+      setError('Please enter a room code.');
+      return;
+    }
+    setError(null);
+    try {
+      localStorage.setItem('eclipse.playerName', n);
+    } catch {
+      // ignore
+    }
+    onJoin?.({ name: n, roomCode: normalizedRoom });
+  };
+
+  const doHost = () => {
+    const n = ensureName();
+    if (!n) return;
+    const rc = normalizedRoom || makeRoomCode();
+    if (!normalizedRoom) setRoomCode(rc);
+    setError(null);
+    try {
+      localStorage.setItem('eclipse.playerName', n);
+    } catch {
+      // ignore
+    }
+    onJoin?.({ name: n, roomCode: rc });
+  };
+
+  return (
+    <div
+      ref={panelRef}
+      className="absolute left-1/2 -translate-x-1/2 top-full mt-3 w-[360px] max-w-[92vw] glass rounded-2xl border border-white/10 shadow-2xl p-4 z-50"
+    >
+      <div className="text-[10px] font-black tracking-[0.18em] text-white/60 uppercase mb-3 select-none text-center">
+        Online Multiplayer
+      </div>
+
+      <div className="space-y-3">
+        <div>
+          <div className="text-[10px] font-black tracking-[0.16em] text-white/55 uppercase mb-2 select-none">
+            Username
+          </div>
+          <input
+            type="text"
+            value={name}
+            maxLength={18}
+            placeholder="Player"
+            inputMode="text"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25"
+            onChange={(e) => setName(e.currentTarget.value)}
+            onFocus={(e) => {
+              const x = window.scrollX;
+              const y = window.scrollY;
+              void e.currentTarget.offsetHeight;
+              requestAnimationFrame(() => window.scrollTo(x, y));
+            }}
+          />
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between">
+            <div className="text-[10px] font-black tracking-[0.16em] text-white/55 uppercase mb-2 select-none">
+              Room Code
+            </div>
+          </div>
+          <input
+            type="text"
+            value={roomCode}
+            maxLength={10}
+            placeholder="ABCDE"
+            inputMode="text"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25 tracking-[0.22em] font-black uppercase text-center"
+            onChange={(e) => setRoomCode(e.currentTarget.value.toUpperCase())}
+            onFocus={(e) => {
+              const x = window.scrollX;
+              const y = window.scrollY;
+              void e.currentTarget.offsetHeight;
+              requestAnimationFrame(() => window.scrollTo(x, y));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') doJoin();
+            }}
+          />
+          <div className="mt-2 text-[11px] text-white/40 text-center">
+            Use the same code on both devices.
+          </div>
+        </div>
+
+        {error && <div className="text-[11px] text-red-300 text-center font-semibold">{error}</div>}
+
+        <div className="flex items-center gap-2">
+          <button
+            className="flex-1 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-2xl border border-white/10 shadow-lg hover:shadow-purple-500/30 transition-all duration-200 active:scale-[0.98]"
+            onClick={doJoin}
+          >
+            Join
+          </button>
+          <button
+            className="flex-1 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-2xl border border-white/10 shadow-lg hover:shadow-purple-500/30 transition-all duration-200 active:scale-[0.98]"
+            onClick={doHost}
+          >
+            Host
+          </button>
+          <button
+            className="px-4 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white/70 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all duration-200 active:scale-[0.98]"
+            onClick={onClose}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+

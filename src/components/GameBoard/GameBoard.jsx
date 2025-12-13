@@ -48,6 +48,7 @@ function GameBoard({
   showCoordinates = false,
   highlightedPos = null,
   aiName = 'AI',
+  onlineSeat = null, // 'white'|'black'|'spectator'|null
 }) {
   const svgRef = useRef(null);
   const defsRef = useRef(null);
@@ -1496,6 +1497,8 @@ function GameBoard({
   const handleNodeClick = (pos) => {
     if (gameState.gameOver || isAnimating) return;
     if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
+    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) return;
+    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) return;
 
     // Locked feedback for the current player
     const key = posToKey(pos);
@@ -1534,6 +1537,8 @@ function GameBoard({
   const handleStoneClick = (pos) => {
     if (gameState.gameOver || isAnimating) return;
     if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
+    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) return;
+    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) return;
 
     const key = posToKey(pos);
     const stone = gameState.board[key];

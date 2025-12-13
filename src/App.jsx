@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameState } from './hooks/useGameState';
+import { useOnlineRoom } from './hooks/useOnlineRoom';
+import { decodeGameState, encodeGameState } from './utils/onlineCodec';
 import StartScreen from './components/StartScreen/StartScreen';
 import GameBoard from './components/GameBoard/GameBoard';
 import StatusPanel from './components/StatusPanel/StatusPanel';
@@ -24,10 +26,45 @@ function App() {
   const [showPlayAgainCorner, setShowPlayAgainCorner] = useState(false);
   const prevGameOverRef = useRef(false);
   const game = useGameState();
+  const suppressOnlineSendRef = useRef(false);
 
-  const handleStartGame = (mode, difficulty = 2) => {
+  const [onlineRoomCode, setOnlineRoomCode] = useState(null);
+  const [playerName, setPlayerName] = useState(() => {
+    try {
+      return localStorage.getItem('eclipse.playerName') || '';
+    } catch {
+      return '';
+    }
+  });
+  const onlineHost = (import.meta.env.VITE_PARTYKIT_HOST || '').trim();
+  const online = useOnlineRoom({
+    host: onlineHost,
+    roomCode: gameMode === 'online' ? onlineRoomCode : null,
+    playerName,
+    enabled: gameMode === 'online' && !!onlineRoomCode,
+  });
+  const onlineVersionRef = useRef(0);
+  const lastAppliedVersionRef = useRef(-1);
+
+  const handleStartGame = (mode, payload = 2) => {
     setGameMode(mode);
-    setAiDifficulty(difficulty);
+    if (mode === 'pve') {
+      const difficulty = typeof payload === 'number' ? payload : 2;
+      setAiDifficulty(difficulty);
+      setShowStartScreen(false);
+      game.resetGame();
+      return;
+    }
+    if (mode === 'online') {
+      const next = payload || {};
+      setOnlineRoomCode(next.roomCode);
+      setPlayerName(next.name || '');
+      setShowStartScreen(false);
+      game.resetGame();
+      return;
+    }
+    // pvp and others
+    setAiDifficulty(2);
     setShowStartScreen(false);
     game.resetGame();
   };
@@ -35,6 +72,7 @@ function App() {
   const handleReset = () => {
     setShowStartScreen(true);
     setGameMode(null);
+    setOnlineRoomCode(null);
     game.resetGame();
   };
 
@@ -83,6 +121,40 @@ function App() {
     if (game.gameState.gameOver) setShowPlayAgainCorner(true);
   };
 
+  // Apply incoming online snapshots
+  useEffect(() => {
+    if (gameMode !== 'online') return;
+    const snap = online.snapshot;
+    if (!snap || typeof snap.version !== 'number' || !snap.state) return;
+    if (snap.version <= lastAppliedVersionRef.current) return;
+    lastAppliedVersionRef.current = snap.version;
+    suppressOnlineSendRef.current = true;
+    try {
+      game.setFullState(decodeGameState(snap.state));
+    } finally {
+      suppressOnlineSendRef.current = false;
+    }
+  }, [gameMode, online.snapshot, game]);
+
+  // If we're the first player and the room has no snapshot yet, publish an initial snapshot once connected.
+  useEffect(() => {
+    if (gameMode !== 'online') return;
+    if (!online.connected) return;
+    if (online.snapshot) return;
+    if (online.role.seat !== 'white') return; // first seat publishes initial state
+    const version = (onlineVersionRef.current += 1);
+    online.sendSnapshot({ version, state: encodeGameState(game.gameState) });
+  }, [gameMode, online.connected, online.role.seat, online.snapshot, online, game.gameState]);
+
+  const onlineProcessTurn = () => {
+    game.processTurn();
+    if (gameMode !== 'online') return;
+    if (suppressOnlineSendRef.current) return;
+    if (online.role.seat !== 'white' && online.role.seat !== 'black') return;
+    const version = (onlineVersionRef.current += 1);
+    online.sendSnapshot({ version, state: encodeGameState(game.gameState) });
+  };
+
   if (showStartScreen) {
     return (
       <StartScreen
@@ -116,11 +188,12 @@ function App() {
               aiDifficulty={aiDifficulty}
               placeStone={game.placeStone}
               captureStone={game.captureStone}
-              processTurn={game.processTurn}
+              processTurn={gameMode === 'online' ? onlineProcessTurn : game.processTurn}
               getValidMoves={game.getValidMovesForPlayer}
               showCoordinates={showCoordinates}
               highlightedPos={highlightedPos}
               aiName={aiName}
+              onlineSeat={gameMode === 'online' ? online.role.seat : null}
             />
 
             {game.gameState.gameOver && !showGameOverModal && showPlayAgainCorner && (
@@ -156,6 +229,20 @@ function App() {
             onClose={handleDismissGameOver}
             onPlayAgain={handlePlayAgain}
           />
+        )}
+
+        {gameMode === 'online' && (
+          <div className="absolute left-3 bottom-3 z-20 text-[11px] text-white/70 bg-black/35 border border-white/10 rounded-xl px-3 py-2 backdrop-blur-md">
+            <div className="font-black tracking-[0.12em] uppercase text-white/60">Online</div>
+            <div className="mt-0.5">
+              <span className="text-white/70">Room</span> <span className="font-black text-white/90">{onlineRoomCode}</span>
+            </div>
+            <div className="mt-0.5 text-white/60">
+              {online.roster.white?.name ? `White: ${online.roster.white.name}${online.roster.white.connected ? '' : ' (offline)'}` : 'White: —'}
+              {' • '}
+              {online.roster.black?.name ? `Black: ${online.roster.black.name}${online.roster.black.connected ? '' : ' (offline)'}` : 'Black: waiting…'}
+            </div>
+          </div>
         )}
       </div>
     </div>

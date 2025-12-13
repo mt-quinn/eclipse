@@ -48,6 +48,14 @@ export function useGameState() {
     });
   }, []);
 
+  // Replace the entire game state (used for online sync). Callers must provide the full shape.
+  const setFullState = useCallback((nextState) => {
+    setGameState(() => {
+      gameStateRef.current = nextState;
+      return nextState;
+    });
+  }, []);
+
   const placeStone = useCallback((player, pos) => {
     const state = gameStateRef.current;
     const key = posToKey(pos);
@@ -306,6 +314,7 @@ export function useGameState() {
     resetGame,
     getValidMovesForPlayer,
     updateState,
+    setFullState,
   };
 }
 
