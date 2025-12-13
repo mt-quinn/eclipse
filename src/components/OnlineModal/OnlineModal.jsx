@@ -117,7 +117,7 @@ export default function OnlineModal({
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
-              className="flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25"
+              className="min-w-0 flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25"
               onChange={(e) => setName(e.currentTarget.value)}
               onFocus={(e) => {
                 const x = window.scrollX;
@@ -130,7 +130,7 @@ export default function OnlineModal({
               }}
             />
             <button
-              className="px-4 py-2 bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-xl border border-white/10 shadow-lg hover:shadow-purple-500/30 text-[12px] font-black uppercase tracking-[0.18em] text-white transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
+              className="px-3 py-2 bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-xl border border-white/10 shadow-lg hover:shadow-purple-500/30 text-[12px] font-black uppercase tracking-[0.18em] text-white transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
               onClick={doHost}
               type="button"
             >
@@ -153,13 +153,13 @@ export default function OnlineModal({
               type="text"
               value={roomCode}
               maxLength={10}
-              placeholder="ABCDE"
+              placeholder="NOT FOR HOSTS"
               inputMode="text"
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="characters"
               spellCheck={false}
-              className="flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25 tracking-[0.22em] font-black uppercase text-center"
+              className="min-w-0 flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25 tracking-[0.22em] font-black uppercase text-center"
               onChange={(e) => setRoomCode(e.currentTarget.value.toUpperCase())}
               onFocus={(e) => {
                 const x = window.scrollX;
@@ -172,7 +172,7 @@ export default function OnlineModal({
               }}
             />
             <button
-              className="px-4 py-2 bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-xl border border-white/10 shadow-lg hover:shadow-purple-500/30 text-[12px] font-black uppercase tracking-[0.18em] text-white transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
+              className="px-3 py-2 bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-xl border border-white/10 shadow-lg hover:shadow-purple-500/30 text-[12px] font-black uppercase tracking-[0.18em] text-white transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
               onClick={doJoin}
               type="button"
             >
