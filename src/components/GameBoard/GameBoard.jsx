@@ -234,28 +234,16 @@ function GameBoard({
     vignetteGradient.appendChild(vig2);
     defs.appendChild(vignetteGradient);
 
-    // Moon texture pattern for board face (choose big vs small based on DPR)
-    const moonPattern = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
-    moonPattern.setAttribute('id', 'moonPattern');
-    moonPattern.setAttribute('patternUnits', 'userSpaceOnUse');
-    moonPattern.setAttribute('x', '0');
-    moonPattern.setAttribute('y', '0');
-    moonPattern.setAttribute('width', String(BOARD_CONFIG.VIEWBOX_SIZE));
-    moonPattern.setAttribute('height', String(BOARD_CONFIG.VIEWBOX_SIZE));
-
-    const moonImage = document.createElementNS('http://www.w3.org/2000/svg', 'image');
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const moonSrc = dpr >= 1.75 ? '/textures/moon_big.webp' : '/textures/moon_small.webp';
-    moonImage.setAttribute('x', '0');
-    moonImage.setAttribute('y', '0');
-    moonImage.setAttribute('width', String(BOARD_CONFIG.VIEWBOX_SIZE));
-    moonImage.setAttribute('height', String(BOARD_CONFIG.VIEWBOX_SIZE));
-    moonImage.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-    // Set both href and xlink:href for broader SVG compatibility
-    moonImage.setAttribute('href', moonSrc);
-    moonImage.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', moonSrc);
-    moonPattern.appendChild(moonImage);
-    defs.appendChild(moonPattern);
+    // ClipPath for board face. We render the moon as a single <image> clipped to this circle.
+    // This avoids <pattern>/<image> flicker on mobile Safari during dynamic re-renders.
+    const boardFaceClip = document.createElementNS('http://www.w3.org/2000/svg', 'clipPath');
+    boardFaceClip.setAttribute('id', 'boardFaceClip');
+    const boardFaceCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    boardFaceCircle.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+    boardFaceCircle.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+    boardFaceCircle.setAttribute('r', '294');
+    boardFaceClip.appendChild(boardFaceCircle);
+    defs.appendChild(boardFaceClip);
 
     // Subtle grain overlay filter:
     // Apply this to a faint white overlay circle, so it adds texture without flattening the base gradient.
@@ -667,11 +655,29 @@ function GameBoard({
       bg.setAttribute('cx', BOARD_CONFIG.CENTER_X);
       bg.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
       bg.setAttribute('r', '294');
-      bg.setAttribute('fill', 'url(#moonPattern)');
-      bg.setAttribute('fill-opacity', '0.75');
+      // Base fill as a fallback under the moon image.
+      bg.setAttribute('fill', 'url(#boardGradient)');
       bg.setAttribute('stroke', 'rgba(255, 255, 255, 0.06)');
       bg.setAttribute('stroke-width', '1');
       boardBase.appendChild(bg);
+
+      // Moon image (single node, clipped, created once). This is the key to eliminating mobile flicker.
+      const moonImage = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      if (!moonSrcRef.current) {
+        const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+        moonSrcRef.current = dpr >= 1.75 ? '/textures/moon_big.webp' : '/textures/moon_small.webp';
+      }
+      moonImage.setAttribute('x', '0');
+      moonImage.setAttribute('y', '0');
+      moonImage.setAttribute('width', String(BOARD_CONFIG.VIEWBOX_SIZE));
+      moonImage.setAttribute('height', String(BOARD_CONFIG.VIEWBOX_SIZE));
+      moonImage.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      moonImage.setAttribute('opacity', '0.75');
+      moonImage.setAttribute('clip-path', 'url(#boardFaceClip)');
+      // Set both href and xlink:href for broader SVG compatibility (Safari)
+      moonImage.setAttribute('href', moonSrcRef.current);
+      moonImage.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', moonSrcRef.current);
+      boardBase.appendChild(moonImage);
 
       // Lighting overlay (keeps the "real board" shading on top of the moon)
       const lightingOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
