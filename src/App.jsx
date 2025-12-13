@@ -262,6 +262,7 @@ function App() {
             onShowCoordinatesChange={setShowCoordinates}
             onlineInfo={gameMode === 'online' ? {
               roomCode: onlineRoomCode,
+                clientId: online.clientId,
               seat: online.role.seat,
               roster: online.roster,
               connected: online.connected,

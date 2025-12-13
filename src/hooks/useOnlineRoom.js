@@ -42,13 +42,65 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
     black: null,
   });
   const [snapshot, setSnapshot] = useState(null); // { version, state }
-  const [debug, setDebug] = useState({ lastType: null, lastSnapshotVersion: null });
+  const [debug, setDebug] = useState({
+    lastType: null,
+    lastSnapshotVersion: null,
+
+    // wire-level
+    lastRecvAt: null,
+    lastSentAt: null,
+    lastSentType: null,
+    lastSentOk: null,
+    recvCount: 0,
+    sentCount: 0,
+    lastRawKind: null, // typeof e.data
+    lastParseError: null,
+
+    // socket lifecycle
+    lastOpenAt: null,
+    lastCloseAt: null,
+    lastCloseCode: null,
+    lastCloseReason: null,
+
+    // server acks/rejects
+    lastAckVersion: null,
+    lastReject: null, // { reason, baseVersion, currentVersion }
+    lastServerError: null, // { code, detail }
+  });
 
   const send = useCallback((msg) => {
     const sock = socketRef.current;
-    if (!sock || sock.readyState !== WebSocket.OPEN) return false;
-    sock.send(JSON.stringify(msg));
-    return true;
+    const type = msg?.type || 'unknown';
+    const ok = !!sock && sock.readyState === WebSocket.OPEN;
+    if (!ok) {
+      setDebug((prev) => ({
+        ...prev,
+        lastSentAt: Date.now(),
+        lastSentType: type,
+        lastSentOk: false,
+      }));
+      return false;
+    }
+    try {
+      sock.send(JSON.stringify(msg));
+      setDebug((prev) => ({
+        ...prev,
+        lastSentAt: Date.now(),
+        lastSentType: type,
+        lastSentOk: true,
+        sentCount: (prev.sentCount || 0) + 1,
+      }));
+      return true;
+    } catch (err) {
+      setDebug((prev) => ({
+        ...prev,
+        lastSentAt: Date.now(),
+        lastSentType: type,
+        lastSentOk: false,
+        lastServerError: { code: 'SEND_THROW', detail: String(err?.message || err) },
+      }));
+      return false;
+    }
   }, []);
 
   const requestState = useCallback(() => {
@@ -76,17 +128,48 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
     });
     socketRef.current = sock;
 
-    const onOpen = () => setConnected(true);
-    const onClose = () => setConnected(false);
+    const onOpen = () => {
+      setConnected(true);
+      setDebug((prev) => ({
+        ...prev,
+        lastOpenAt: Date.now(),
+        lastCloseAt: null,
+        lastCloseCode: null,
+        lastCloseReason: null,
+      }));
+    };
+    const onClose = (evt) => {
+      setConnected(false);
+      setDebug((prev) => ({
+        ...prev,
+        lastCloseAt: Date.now(),
+        lastCloseCode: evt?.code ?? null,
+        lastCloseReason: evt?.reason ?? null,
+      }));
+    };
     const onMessage = (e) => {
       let data;
       try {
         data = JSON.parse(e.data);
       } catch {
+        setDebug((prev) => ({
+          ...prev,
+          lastRawKind: typeof e.data,
+          lastParseError: `JSON_PARSE_FAIL (${typeof e.data})`,
+          lastRecvAt: Date.now(),
+          recvCount: (prev.recvCount || 0) + 1,
+        }));
         return;
       }
       if (!data || typeof data.type !== 'string') return;
-      setDebug((prev) => ({ ...prev, lastType: data.type }));
+      setDebug((prev) => ({
+        ...prev,
+        lastType: data.type,
+        lastRawKind: typeof e.data,
+        lastParseError: null,
+        lastRecvAt: Date.now(),
+        recvCount: (prev.recvCount || 0) + 1,
+      }));
 
       if (data.type === 'init') {
         setRole({ seat: data.seat || 'connecting' });
@@ -106,6 +189,25 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
       } else if (data.type === 'snapshot') {
         setSnapshot(data.snapshot);
         setDebug((prev) => ({ ...prev, lastSnapshotVersion: data.snapshot?.version ?? null }));
+      } else if (data.type === 'snapshot_ack') {
+        setDebug((prev) => ({
+          ...prev,
+          lastAckVersion: data.version ?? null,
+        }));
+      } else if (data.type === 'snapshot_reject') {
+        setDebug((prev) => ({
+          ...prev,
+          lastReject: {
+            reason: data.reason || 'REJECTED',
+            baseVersion: data.baseVersion ?? null,
+            currentVersion: data.currentVersion ?? null,
+          },
+        }));
+      } else if (data.type === 'server_error') {
+        setDebug((prev) => ({
+          ...prev,
+          lastServerError: { code: data.code || 'ERROR', detail: data.detail || null },
+        }));
       }
     };
 

@@ -41,6 +41,14 @@ export default class Server implements Party.Server {
     this.room.broadcast(msg);
   }
 
+  private getConnIdentity(sender: Party.Connection) {
+    const seat = this.connSeat[sender.id] || "full";
+    const clientId =
+      (seat === "white" ? this.state.seats.white?.clientId : seat === "black" ? this.state.seats.black?.clientId : undefined) || sender.id;
+    const name = (seat === "white" ? this.state.seats.white?.name : seat === "black" ? this.state.seats.black?.name : undefined) || "Unknown";
+    return { seat, clientId, name };
+  }
+
   onConnect(conn: Party.Connection, ctx: Party.ConnectionContext) {
     const ident = this.parseIdentity(ctx.request.url);
     const clientId = ident.cid || conn.id; // fallback so seat assignment still works even if query is missing
@@ -129,11 +137,42 @@ export default class Server implements Party.Server {
     this.broadcastRoster();
   }
 
-  onMessage(message: string, sender: Party.Connection) {
+  onMessage(message: string | ArrayBuffer | ArrayBufferView, sender: Party.Connection) {
+    // PartyKit may deliver text frames as string or binary depending on runtime.
+    // Normalize to string so JSON parsing works reliably.
+    let text = "";
+    try {
+      if (typeof message === "string") {
+        text = message;
+      } else if (message instanceof ArrayBuffer) {
+        text = new TextDecoder().decode(new Uint8Array(message));
+      } else {
+        // ArrayBufferView
+        const view = message as ArrayBufferView;
+        text = new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+      }
+    } catch {
+      return;
+    }
+
     let data: any;
     try {
-      data = JSON.parse(message);
+      data = JSON.parse(text);
     } catch {
+      const ident = this.getConnIdentity(sender);
+      try {
+        sender.send(
+          JSON.stringify({
+            type: "server_error",
+            code: "PARSE_ERROR",
+            detail: "Could not JSON.parse incoming message",
+            seat: ident.seat,
+            roomCode: this.room.id,
+          })
+        );
+      } catch {
+        // ignore
+      }
       return;
     }
     if (!data || typeof data.type !== "string") return;
@@ -144,10 +183,25 @@ export default class Server implements Party.Server {
     }
 
     if (data.type === "snapshot") {
+      const ident = this.getConnIdentity(sender);
       const baseVersion = typeof data.baseVersion === "number" ? data.baseVersion : 0;
       const currentVersion = this.state.snapshot?.version ?? 0;
       if (baseVersion !== currentVersion) {
-        // Sender is stale; return current snapshot so they resync.
+        // Sender is stale; tell them why + return current snapshot so they resync.
+        try {
+          sender.send(
+            JSON.stringify({
+              type: "snapshot_reject",
+              reason: "BASE_VERSION_MISMATCH",
+              baseVersion,
+              currentVersion,
+              seat: ident.seat,
+              roomCode: this.room.id,
+            })
+          );
+        } catch {
+          // ignore
+        }
         sender.send(JSON.stringify({ type: "snapshot", snapshot: this.state.snapshot }));
         return;
       }
@@ -155,6 +209,18 @@ export default class Server implements Party.Server {
       this.state.snapshot = { version: nextVersion, state: data.state };
       // Broadcast to everyone (including sender) so all clients converge on the same version.
       this.room.broadcast(JSON.stringify({ type: "snapshot", snapshot: this.state.snapshot }));
+      try {
+        sender.send(
+          JSON.stringify({
+            type: "snapshot_ack",
+            version: nextVersion,
+            seat: ident.seat,
+            roomCode: this.room.id,
+          })
+        );
+      } catch {
+        // ignore
+      }
       return;
     }
   }

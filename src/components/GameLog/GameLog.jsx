@@ -217,12 +217,86 @@ function GameLog({
                   {onlineInfo.connected ? 'connected' : 'connecting…'}
                 </div>
 
+                {onlineInfo.clientId && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">CID</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">{onlineInfo.clientId}</div>
+                  </>
+                )}
+
                 {onlineInfo.debug?.lastType && (
                   <>
                     <div className="text-white/40 font-black uppercase tracking-[0.12em]">Last</div>
                     <div className="text-white/55 font-semibold min-w-0 break-words">
                       {onlineInfo.debug.lastType}
                       {onlineInfo.debug.lastSnapshotVersion !== null ? ` (${onlineInfo.debug.lastSnapshotVersion})` : ''}
+                    </div>
+                  </>
+                )}
+
+                {onlineInfo.debug?.lastSentType && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Sent</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastSentType}
+                      {onlineInfo.debug.lastSentOk === false ? ' (FAILED)' : ''}
+                    </div>
+                  </>
+                )}
+
+                {typeof onlineInfo.debug?.sentCount === 'number' && typeof onlineInfo.debug?.recvCount === 'number' && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Count</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">
+                      tx {onlineInfo.debug.sentCount} / rx {onlineInfo.debug.recvCount}
+                    </div>
+                  </>
+                )}
+
+                {onlineInfo.debug?.lastAckVersion !== null && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Ack</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastAckVersion}
+                    </div>
+                  </>
+                )}
+
+                {onlineInfo.debug?.lastReject && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Reject</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastReject.reason} (base {String(onlineInfo.debug.lastReject.baseVersion)} vs cur{' '}
+                      {String(onlineInfo.debug.lastReject.currentVersion)})
+                    </div>
+                  </>
+                )}
+
+                {onlineInfo.debug?.lastParseError && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Parse</div>
+                    <div className="text-eclipse-highlight font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastParseError}
+                    </div>
+                  </>
+                )}
+
+                {onlineInfo.debug?.lastCloseCode && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Close</div>
+                    <div className="text-white/55 font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastCloseCode}
+                      {onlineInfo.debug.lastCloseReason ? ` (${onlineInfo.debug.lastCloseReason})` : ''}
+                    </div>
+                  </>
+                )}
+
+                {onlineInfo.debug?.lastServerError && (
+                  <>
+                    <div className="text-white/40 font-black uppercase tracking-[0.12em]">Err</div>
+                    <div className="text-eclipse-highlight font-semibold min-w-0 break-words">
+                      {onlineInfo.debug.lastServerError.code}
+                      {onlineInfo.debug.lastServerError.detail ? `: ${onlineInfo.debug.lastServerError.detail}` : ''}
                     </div>
                   </>
                 )}
