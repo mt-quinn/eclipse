@@ -711,6 +711,11 @@ function GameBoard({
     const gridGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     gridGroup.setAttribute('mask', 'url(#gridCutoutMask)');
 
+    // Coordinate label group (kept on top of board features for legibility)
+    const coordGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    coordGroup.setAttribute('class', 'coordinate-label-group');
+    coordGroup.style.pointerEvents = 'none';
+
     // Draw rings with physical styling (engraved/beveled)
     BOARD_CONFIG.RINGS.forEach((ring, index) => {
       // Base groove (dark, thick)
@@ -748,17 +753,28 @@ function GameBoard({
 
       // Ring coordinate label (R1, R2, R3) - show if toggle is on OR if hovering over coordinate
       if (showCoordinates || highlightedPos) {
-        const labelY = BOARD_CONFIG.CENTER_Y - ring.radius - 10;
+        // Place labels between holes (mid-sector) so they don't sit on top of slots.
+        const ringLabelAngleDeg = 30; // midpoint between 0° and 60°
+        const ringLabelRad = (ringLabelAngleDeg - 90) * (Math.PI / 180);
+        const ringLabelR = ring.radius + 26;
+        const labelX = BOARD_CONFIG.CENTER_X + ringLabelR * Math.cos(ringLabelRad);
+        const labelY = BOARD_CONFIG.CENTER_Y + ringLabelR * Math.sin(ringLabelRad);
         const ringLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        ringLabel.setAttribute('x', BOARD_CONFIG.CENTER_X);
+        ringLabel.setAttribute('x', labelX);
         ringLabel.setAttribute('y', labelY);
         ringLabel.setAttribute('text-anchor', 'middle');
+        ringLabel.setAttribute('dominant-baseline', 'central');
         ringLabel.setAttribute('class', 'coordinate-label');
-        ringLabel.setAttribute('fill', 'rgba(255, 255, 255, 0.5)');
-        ringLabel.setAttribute('font-size', '14');
+        ringLabel.setAttribute('fill', 'rgba(52, 211, 153, 0.95)');
+        ringLabel.setAttribute('stroke', 'rgba(0,0,0,0.9)');
+        ringLabel.setAttribute('stroke-width', '3');
+        ringLabel.setAttribute('paint-order', 'stroke');
+        ringLabel.setAttribute('font-size', '18');
+        ringLabel.setAttribute('font-weight', '900');
         ringLabel.setAttribute('font-family', 'var(--font-family)');
+        ringLabel.style.filter = 'drop-shadow(0 2px 6px rgba(0,0,0,0.85)) drop-shadow(0 0 8px rgba(52, 211, 153, 0.35))';
         ringLabel.textContent = `R${index + 1}`;
-        svg.appendChild(ringLabel);
+        coordGroup.appendChild(ringLabel);
       }
     });
 
@@ -806,19 +822,31 @@ function GameBoard({
 
       // Sector coordinate label (S1-S6) - show if toggle is on OR if hovering over coordinate
       if (showCoordinates || highlightedPos) {
-        const labelX = BOARD_CONFIG.CENTER_X + 310 * Math.cos(angleRad);
-        const labelY = BOARD_CONFIG.CENTER_Y + 310 * Math.sin(angleRad);
+        // These labels refer to the spoke lines, so keep them near the line angle.
+        // Put them between holes (between R2=200 and R3=290) and offset slightly
+        // perpendicular so they aren't sitting directly on the engraved line.
+        const labelR = 248;
+        const off = 16;
+        const perpX = -Math.sin(angleRad);
+        const perpY = Math.cos(angleRad);
+        const labelX = BOARD_CONFIG.CENTER_X + labelR * Math.cos(angleRad) + perpX * off;
+        const labelY = BOARD_CONFIG.CENTER_Y + labelR * Math.sin(angleRad) + perpY * off;
         const sectorLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         sectorLabel.setAttribute('x', labelX);
         sectorLabel.setAttribute('y', labelY);
         sectorLabel.setAttribute('text-anchor', 'middle');
-        sectorLabel.setAttribute('alignment-baseline', 'middle');
+        sectorLabel.setAttribute('dominant-baseline', 'central');
         sectorLabel.setAttribute('class', 'coordinate-label');
-        sectorLabel.setAttribute('fill', 'rgba(255, 255, 255, 0.5)');
-        sectorLabel.setAttribute('font-size', '14');
+        sectorLabel.setAttribute('fill', 'rgba(52, 211, 153, 0.95)');
+        sectorLabel.setAttribute('stroke', 'rgba(0,0,0,0.9)');
+        sectorLabel.setAttribute('stroke-width', '3');
+        sectorLabel.setAttribute('paint-order', 'stroke');
+        sectorLabel.setAttribute('font-size', '18');
+        sectorLabel.setAttribute('font-weight', '900');
         sectorLabel.setAttribute('font-family', 'var(--font-family)');
+        sectorLabel.style.filter = 'drop-shadow(0 2px 6px rgba(0,0,0,0.85)) drop-shadow(0 0 8px rgba(52, 211, 153, 0.35))';
         sectorLabel.textContent = `S${sectorIndex + 1}`;
-        svg.appendChild(sectorLabel);
+        coordGroup.appendChild(sectorLabel);
       }
     });
 
@@ -954,6 +982,8 @@ function GameBoard({
         }
       }
     }
+
+    // NOTE: coordinate labels are appended later (after slots/stones) so they are never obstructed.
 
 
 
@@ -1336,6 +1366,11 @@ function GameBoard({
         svg.appendChild(node);
       }
     });
+
+    // Coordinate labels: append after nodes/slots so they sit above the holes.
+    if (coordGroup.childNodes.length > 0) {
+      svg.appendChild(coordGroup);
+    }
 
     // AI move callout overlay (append last so it sits above slots/stones/grid)
     if (aiCallout?.pos && Array.isArray(aiCallout.pos) && aiCallout.pos.length === 2) {

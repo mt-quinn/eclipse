@@ -244,6 +244,8 @@ function StatusPanel({ gameState, onReset, onResetScores, aiName, onAiNameChange
                 ignoreRefs={[rulesButtonRef]}
                 aiName={aiName}
                 onAiNameChange={onAiNameChange}
+                portal
+                anchorRef={rulesButtonRef}
               />
             </div>
           </div>

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import RulesContent from '../RulesContent/RulesContent';
 
 export default function RulesModal({
@@ -11,11 +12,14 @@ export default function RulesModal({
   heading = 'Rules',
   panelClassName,
   panelStyle,
+  portal = false,
+  anchorRef,
 }) {
   const panelRef = useRef(null);
   const [aiNameDraft, setAiNameDraft] = useState('');
   const [aiNameFeedback, setAiNameFeedback] = useState(null);
   const feedbackTimerRef = useRef(null);
+  const [portalPos, setPortalPos] = useState(null); // { left, top }
 
   // Esc to close
   useEffect(() => {
@@ -43,8 +47,6 @@ export default function RulesModal({
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [open, onClose, ignoreRefs]);
 
-  if (!open) return null;
-
   const handleSetAiName = (value) => {
     const next = (value ?? '').trim().slice(0, 10);
     if (!next) return;
@@ -59,11 +61,56 @@ export default function RulesModal({
     panelClassName ??
     'absolute right-0 top-full mt-2 w-[320px] max-w-[85vw] glass rounded-2xl border border-white/10 shadow-2xl p-3 z-40';
 
-  return (
+  const computePortalPosition = () => {
+    const anchorEl = anchorRef?.current;
+    const panelEl = panelRef.current;
+    if (!anchorEl || !panelEl) return;
+
+    const r = anchorEl.getBoundingClientRect();
+    const p = panelEl.getBoundingClientRect();
+
+    const pad = 8;
+    // Attach modal's top-right corner to the button's bottom-right corner.
+    let left = r.right - p.width;
+    let top = r.bottom + pad;
+
+    // Flip upward if needed.
+    if (top + p.height > window.innerHeight - pad) {
+      top = r.top - pad - p.height;
+    }
+
+    // Clamp within viewport.
+    left = Math.max(pad, Math.min(left, window.innerWidth - p.width - pad));
+    top = Math.max(pad, Math.min(top, window.innerHeight - p.height - pad));
+
+    setPortalPos({ left, top });
+  };
+
+  useLayoutEffect(() => {
+    if (!open || !portal) return;
+    // First paint the panel, then measure and position.
+    setPortalPos(null);
+    requestAnimationFrame(() => computePortalPosition());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, portal, heading]);
+
+  useEffect(() => {
+    if (!open || !portal) return undefined;
+    const onResize = () => computePortalPosition();
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, portal]);
+
+  const content = (
     <div
       ref={panelRef}
-      className={panelClasses}
-      style={panelStyle}
+      className={portal ? 'fixed w-[320px] max-w-[85vw] glass rounded-2xl border border-white/10 shadow-2xl p-3 z-[100]' : panelClasses}
+      style={portal ? { ...(panelStyle || {}), ...(portalPos || {}), visibility: portalPos ? 'visible' : 'hidden' } : panelStyle}
     >
       {showAiNameControls && typeof onAiNameChange === 'function' && (
         <div className="mb-3">
@@ -121,6 +168,14 @@ export default function RulesModal({
       <RulesContent />
     </div>
   );
+  
+  if (!open) return null;
+
+  if (portal) {
+    return createPortal(content, document.body);
+  }
+
+  return content;
 }
 
 

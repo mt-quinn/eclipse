@@ -145,7 +145,7 @@ function GameLog({ gameState, onCoordinateHighlight, showCoordinates: externalSh
                   return (
                     <span
                       key={partIndex}
-                      className={`cursor-pointer underline decoration-white/30 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/20 text-eclipse-highlight' : ''}`}
+                      className={`cursor-pointer text-eclipse-highlight underline decoration-eclipse-highlight/80 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/15' : ''}`}
                       onMouseEnter={() => handleCoordinateHover(part.content)}
                       onMouseLeave={handleCoordinateLeave}
                       onTouchStart={(e) => {
