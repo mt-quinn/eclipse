@@ -50,6 +50,8 @@ function GameBoard({
   aiName = 'AI',
 }) {
   const svgRef = useRef(null);
+  const defsRef = useRef(null);
+  const boardBaseRef = useRef(null);
   const lunarGroupRef = useRef(null);
   const previousPhaseRef = useRef(null);
   const lunarAngleRef = useRef(null); // current visual angle in degrees (can exceed 360)
@@ -160,11 +162,24 @@ function GameBoard({
     if (existingLunarGroup && existingLunarGroup.parentNode) {
       existingLunarGroup.parentNode.removeChild(existingLunarGroup);
     }
+
+    // Preserve expensive static layers to prevent flicker (moon texture pattern/image).
+    const existingDefs = defsRef.current;
+    if (existingDefs && existingDefs.parentNode) {
+      existingDefs.parentNode.removeChild(existingDefs);
+    }
+    const existingBoardBase = boardBaseRef.current;
+    if (existingBoardBase && existingBoardBase.parentNode) {
+      existingBoardBase.parentNode.removeChild(existingBoardBase);
+    }
     
     svg.innerHTML = ''; // Clear previous render
 
-    // Define gradients and filters
-    const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    // Define gradients and filters (create once, then reuse)
+    let defs = defsRef.current;
+    const isNewDefs = !defs;
+    if (isNewDefs) {
+      defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
 
     // Board background gradient (more contrast + depth)
     const boardGradient = document.createElementNS('http://www.w3.org/2000/svg', 'radialGradient');
@@ -607,105 +622,118 @@ function GameBoard({
       gridCutoutMask.appendChild(cutout);
     });
     defs.appendChild(gridCutoutMask);
+    }
 
+    defsRef.current = defs;
     svg.appendChild(defs);
 
-    // Big shadow plate behind board (contrast vs app background)
-    const boardShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    boardShadow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    boardShadow.setAttribute('cy', BOARD_CONFIG.CENTER_Y + 6);
-    boardShadow.setAttribute('r', '305');
-    boardShadow.setAttribute('fill', 'rgba(0,0,0,0.35)');
-    boardShadow.style.filter = 'url(#boardShadow)';
-    svg.appendChild(boardShadow);
+    // Board base (create once so the moon texture doesn't flicker during re-renders)
+    let boardBase = boardBaseRef.current;
+    if (!boardBase) {
+      boardBase = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      boardBase.setAttribute('data-layer', 'board-base');
 
-    // Outer glow circle (accent halo)
-    const outerGlow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    outerGlow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    outerGlow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    outerGlow.setAttribute('r', '305');
-    outerGlow.setAttribute('fill', 'none');
-    outerGlow.setAttribute('stroke', THEME.ACCENT);
-    outerGlow.setAttribute('stroke-width', '2');
-    outerGlow.setAttribute('opacity', '0.12');
-    outerGlow.style.filter = 'blur(10px)';
-    svg.appendChild(outerGlow);
+      // Big shadow plate behind board (contrast vs app background)
+      const boardShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      boardShadow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      boardShadow.setAttribute('cy', BOARD_CONFIG.CENTER_Y + 6);
+      boardShadow.setAttribute('r', '305');
+      boardShadow.setAttribute('fill', 'rgba(0,0,0,0.35)');
+      boardShadow.style.filter = 'url(#boardShadow)';
+      boardBase.appendChild(boardShadow);
 
-    // Board rim/base (gives the board a physical edge)
-    const rimBase = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    rimBase.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    rimBase.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    rimBase.setAttribute('r', '302');
-    rimBase.setAttribute('fill', 'rgba(10, 12, 24, 0.95)');
-    rimBase.setAttribute('stroke', 'url(#rimGradient)');
-    rimBase.setAttribute('stroke-width', '6');
-    rimBase.style.filter = 'drop-shadow(0 18px 28px rgba(0,0,0,0.55))';
-    svg.appendChild(rimBase);
+      // Outer glow circle (accent halo)
+      const outerGlow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      outerGlow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      outerGlow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      outerGlow.setAttribute('r', '305');
+      outerGlow.setAttribute('fill', 'none');
+      outerGlow.setAttribute('stroke', THEME.ACCENT);
+      outerGlow.setAttribute('stroke-width', '2');
+      outerGlow.setAttribute('opacity', '0.12');
+      outerGlow.style.filter = 'blur(10px)';
+      boardBase.appendChild(outerGlow);
 
-    // Main board face
-    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    bg.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    bg.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    bg.setAttribute('r', '294');
-    bg.setAttribute('fill', 'url(#moonPattern)');
-    bg.setAttribute('fill-opacity', '0.75');
-    bg.setAttribute('stroke', 'rgba(255, 255, 255, 0.06)');
-    bg.setAttribute('stroke-width', '1');
-    svg.appendChild(bg);
+      // Board rim/base (gives the board a physical edge)
+      const rimBase = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      rimBase.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      rimBase.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      rimBase.setAttribute('r', '302');
+      rimBase.setAttribute('fill', 'rgba(10, 12, 24, 0.95)');
+      rimBase.setAttribute('stroke', 'url(#rimGradient)');
+      rimBase.setAttribute('stroke-width', '6');
+      rimBase.style.filter = 'drop-shadow(0 18px 28px rgba(0,0,0,0.55))';
+      boardBase.appendChild(rimBase);
 
-    // Lighting overlay (keeps the "real board" shading on top of the moon)
-    const lightingOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    lightingOverlay.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    lightingOverlay.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    lightingOverlay.setAttribute('r', '294');
-    lightingOverlay.setAttribute('fill', 'url(#boardGradient)');
-    lightingOverlay.setAttribute('opacity', '0.35');
-    lightingOverlay.style.mixBlendMode = 'soft-light';
-    lightingOverlay.style.pointerEvents = 'none';
-    svg.appendChild(lightingOverlay);
+      // Main board face (moon)
+      const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      bg.setAttribute('id', 'boardMoon');
+      bg.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      bg.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      bg.setAttribute('r', '294');
+      bg.setAttribute('fill', 'url(#moonPattern)');
+      bg.setAttribute('fill-opacity', '0.75');
+      bg.setAttribute('stroke', 'rgba(255, 255, 255, 0.06)');
+      bg.setAttribute('stroke-width', '1');
+      boardBase.appendChild(bg);
 
-    // Grain overlay (adds tactile texture without changing base color/contrast)
-    const grainOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    grainOverlay.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    grainOverlay.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    grainOverlay.setAttribute('r', '294');
-    grainOverlay.setAttribute('fill', 'rgba(255, 255, 255, 0.06)');
-    grainOverlay.style.filter = 'url(#boardGrain)';
-    grainOverlay.style.pointerEvents = 'none';
-    svg.appendChild(grainOverlay);
+      // Lighting overlay (keeps the "real board" shading on top of the moon)
+      const lightingOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      lightingOverlay.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      lightingOverlay.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      lightingOverlay.setAttribute('r', '294');
+      lightingOverlay.setAttribute('fill', 'url(#boardGradient)');
+      lightingOverlay.setAttribute('opacity', '0.35');
+      lightingOverlay.style.mixBlendMode = 'soft-light';
+      lightingOverlay.style.pointerEvents = 'none';
+      boardBase.appendChild(lightingOverlay);
 
-    // Inner bevel highlight (top-left shine)
-    const bevel = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    bevel.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    bevel.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    bevel.setAttribute('r', '294');
-    bevel.setAttribute('fill', 'none');
-    bevel.setAttribute('stroke', 'rgba(255,255,255,0.10)');
-    bevel.setAttribute('stroke-width', '2');
-    bevel.setAttribute('opacity', '0.6');
-    bevel.style.filter = 'drop-shadow(-6px -8px 18px rgba(255,255,255,0.08))';
-    svg.appendChild(bevel);
+      // Grain overlay (adds tactile texture without changing base color/contrast)
+      const grainOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      grainOverlay.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      grainOverlay.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      grainOverlay.setAttribute('r', '294');
+      grainOverlay.setAttribute('fill', 'rgba(255, 255, 255, 0.06)');
+      grainOverlay.style.filter = 'url(#boardGrain)';
+      grainOverlay.style.pointerEvents = 'none';
+      boardBase.appendChild(grainOverlay);
 
-    // Vignette overlay (deepens edges)
-    const vignette = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    vignette.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    vignette.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    vignette.setAttribute('r', '294');
-    vignette.setAttribute('fill', 'url(#vignetteGradient)');
-    vignette.setAttribute('opacity', '0.9');
-    vignette.style.pointerEvents = 'none';
-    svg.appendChild(vignette);
+      // Inner bevel highlight (top-left shine)
+      const bevel = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      bevel.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      bevel.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      bevel.setAttribute('r', '294');
+      bevel.setAttribute('fill', 'none');
+      bevel.setAttribute('stroke', 'rgba(255,255,255,0.10)');
+      bevel.setAttribute('stroke-width', '2');
+      bevel.setAttribute('opacity', '0.6');
+      bevel.style.filter = 'drop-shadow(-6px -8px 18px rgba(255,255,255,0.08))';
+      boardBase.appendChild(bevel);
 
-    // Inner shadow ring
-    const innerShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    innerShadow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-    innerShadow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-    innerShadow.setAttribute('r', '295');
-    innerShadow.setAttribute('fill', 'none');
-    innerShadow.setAttribute('stroke', 'rgba(0, 0, 0, 0.4)');
-    innerShadow.setAttribute('stroke-width', '2');
-    innerShadow.setAttribute('opacity', '0.6');
-    svg.appendChild(innerShadow);
+      // Vignette overlay (deepens edges)
+      const vignette = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      vignette.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      vignette.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      vignette.setAttribute('r', '294');
+      vignette.setAttribute('fill', 'url(#vignetteGradient)');
+      vignette.setAttribute('opacity', '0.9');
+      vignette.style.pointerEvents = 'none';
+      boardBase.appendChild(vignette);
+
+      // Inner shadow ring
+      const innerShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      innerShadow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+      innerShadow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+      innerShadow.setAttribute('r', '295');
+      innerShadow.setAttribute('fill', 'none');
+      innerShadow.setAttribute('stroke', 'rgba(0, 0, 0, 0.4)');
+      innerShadow.setAttribute('stroke-width', '2');
+      innerShadow.setAttribute('opacity', '0.6');
+      boardBase.appendChild(innerShadow);
+
+      boardBaseRef.current = boardBase;
+    }
+    svg.appendChild(boardBase);
 
     // Grid group (rings + sector lines), masked so node slots clip the lines
     const gridGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
