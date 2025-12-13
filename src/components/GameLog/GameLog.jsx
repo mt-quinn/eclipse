@@ -180,25 +180,37 @@ function GameLog({
         {onlineInfo?.roomCode && (
           <div className="w-1/2 min-w-[150px] max-w-[50%] bg-black/25 border border-white/10 rounded-xl p-2 backdrop-blur-md overflow-hidden">
             <div className="text-[10px] font-black tracking-[0.14em] uppercase text-white/60">Online</div>
-            <div className="mt-1 text-[11px] text-white/75">
-              <span className="text-white/55">Room</span>{' '}
-              <span className="font-black text-white/90">{onlineInfo.roomCode}</span>{' '}
-            <span className="text-white/45">({onlineInfo.seat || 'connecting'})</span>
-            </div>
-            <div className="mt-0.5 text-[10px] text-white/35">
-              Turn: <span className="font-semibold text-white/55">{gameState.currentPlayer}</span>
-            </div>
-            <div className="mt-1 text-[11px] text-white/65 leading-snug">
-              <div>
-                {onlineInfo.roster?.white?.name ? `White: ${onlineInfo.roster.white.name}${onlineInfo.roster.white.connected ? '' : ' (offline)'}` : 'White: —'}
+            <div className="mt-1 max-h-full overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+              <div className="grid grid-cols-[auto,1fr] gap-x-2 gap-y-1 text-[10px] leading-snug">
+                <div className="text-white/40 font-black uppercase tracking-[0.12em]">Room</div>
+                <div className="text-white/85 font-black tracking-[0.14em] min-w-0 break-words">{onlineInfo.roomCode}</div>
+
+                <div className="text-white/40 font-black uppercase tracking-[0.12em]">Seat</div>
+                <div className="text-white/70 font-semibold min-w-0 break-words">{onlineInfo.seat || 'connecting'}</div>
+
+                <div className="text-white/40 font-black uppercase tracking-[0.12em]">Turn</div>
+                <div className="text-white/70 font-semibold min-w-0 break-words">{gameState.currentPlayer}</div>
+
+                <div className="text-white/40 font-black uppercase tracking-[0.12em]">White</div>
+                <div className="text-white/70 font-semibold min-w-0 break-words">
+                  {onlineInfo.roster?.white?.name
+                    ? `${onlineInfo.roster.white.name}${onlineInfo.roster.white.connected ? '' : ' (offline)'}`
+                    : '—'}
+                </div>
+
+                <div className="text-white/40 font-black uppercase tracking-[0.12em]">Black</div>
+                <div className="text-white/70 font-semibold min-w-0 break-words">
+                  {onlineInfo.roster?.black?.name
+                    ? `${onlineInfo.roster.black.name}${onlineInfo.roster.black.connected ? '' : ' (offline)'}`
+                    : 'waiting…'}
+                </div>
+
+                <div className="text-white/40 font-black uppercase tracking-[0.12em]">Conn</div>
+                <div className="text-white/55 font-semibold min-w-0 break-words">
+                  {onlineInfo.connected ? 'connected' : 'connecting…'}
+                </div>
               </div>
-              <div>
-                {onlineInfo.roster?.black?.name ? `Black: ${onlineInfo.roster.black.name}${onlineInfo.roster.black.connected ? '' : ' (offline)'}` : 'Black: waiting…'}
-              </div>
             </div>
-            {!onlineInfo.connected && (
-              <div className="mt-1 text-[10px] text-white/45">Connecting…</div>
-            )}
           </div>
         )}
       </div>
