@@ -53,6 +53,7 @@ function GameBoard({
   const svgRef = useRef(null);
   const defsRef = useRef(null);
   const boardBaseRef = useRef(null);
+  const moonSrcRef = useRef(null);
   const lunarGroupRef = useRef(null);
   const previousPhaseRef = useRef(null);
   const lunarAngleRef = useRef(null); // current visual angle in degrees (can exceed 360)
@@ -163,18 +164,9 @@ function GameBoard({
     if (existingLunarGroup && existingLunarGroup.parentNode) {
       existingLunarGroup.parentNode.removeChild(existingLunarGroup);
     }
-
-    // Preserve expensive static layers to prevent flicker (moon texture pattern/image).
-    const existingDefs = defsRef.current;
-    if (existingDefs && existingDefs.parentNode) {
-      existingDefs.parentNode.removeChild(existingDefs);
-    }
-    const existingBoardBase = boardBaseRef.current;
-    if (existingBoardBase && existingBoardBase.parentNode) {
-      existingBoardBase.parentNode.removeChild(existingBoardBase);
-    }
-    
-    svg.innerHTML = ''; // Clear previous render
+    // IMPORTANT (mobile flicker fix):
+    // Do NOT clear the entire SVG and do NOT detach/reattach <defs> or the board base.
+    // Mobile Safari will flicker <image> content when those nodes are removed or moved.
 
     // Define gradients and filters (create once, then reuse)
     let defs = defsRef.current;
@@ -626,7 +618,10 @@ function GameBoard({
     }
 
     defsRef.current = defs;
-    svg.appendChild(defs);
+    // Keep <defs> mounted to avoid mobile flicker. Only attach if missing.
+    if (defs.parentNode !== svg) {
+      svg.insertBefore(defs, svg.firstChild || null);
+    }
 
     // Board base (create once so the moon texture doesn't flicker during re-renders)
     let boardBase = boardBaseRef.current;
@@ -734,7 +729,19 @@ function GameBoard({
 
       boardBaseRef.current = boardBase;
     }
-    svg.appendChild(boardBase);
+    // Keep board base mounted to avoid mobile flicker. Only attach if missing.
+    if (boardBase.parentNode !== svg) {
+      svg.appendChild(boardBase);
+    }
+
+    // Clear dynamic layers without touching defs/boardBase (prevents moon image flicker on mobile).
+    const keepDefs = defsRef.current;
+    const keepBase = boardBaseRef.current;
+    for (const child of Array.from(svg.childNodes)) {
+      if (child !== keepDefs && child !== keepBase) {
+        svg.removeChild(child);
+      }
+    }
 
     // Grid group (rings + sector lines), masked so node slots clip the lines
     const gridGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
