@@ -56,6 +56,11 @@ export function useGameState() {
     });
   }, []);
 
+  // Read the latest state (including synchronous updates via gameStateRef).
+  const getState = useCallback(() => {
+    return gameStateRef.current;
+  }, []);
+
   const placeStone = useCallback((player, pos) => {
     const state = gameStateRef.current;
     const key = posToKey(pos);
@@ -315,6 +320,7 @@ export function useGameState() {
     getValidMovesForPlayer,
     updateState,
     setFullState,
+    getState,
   };
 }
 

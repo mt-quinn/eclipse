@@ -2,7 +2,13 @@ import { useRef, useEffect, useState } from 'react';
 import { posToDisplayFormat, displayFormatToPos } from '../../utils/boardUtils';
 // import './GameLog.css'; // Removed
 
-function GameLog({ gameState, onCoordinateHighlight, showCoordinates: externalShowCoordinates, onShowCoordinatesChange }) {
+function GameLog({
+  gameState,
+  onCoordinateHighlight,
+  showCoordinates: externalShowCoordinates,
+  onShowCoordinatesChange,
+  onlineInfo = null, // { roomCode, seat, roster, connected }
+}) {
   const logRef = useRef(null);
   const [showCoordinates, setShowCoordinates] = useState(externalShowCoordinates || false);
   const [highlightedCoord, setHighlightedCoord] = useState(null);
@@ -112,60 +118,84 @@ function GameLog({ gameState, onCoordinateHighlight, showCoordinates: externalSh
         </label>
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent pr-1" ref={logRef}>
-        {gameState.moveHistory.length === 0 && (
-          <div className="text-xs text-white/30 italic px-2">
-            Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.
-          </div>
-        )}
-        {gameState.moveHistory.map((move, index) => {
-          const playerName = move.player === 'white' ? 'White' : 'Black';
-          const coord = posToDisplayFormat(move.positions[0]);
-
-          let message = '';
-          const isWhite = move.player === 'white';
-          const borderColor = isWhite ? 'border-l-white' : 'border-l-eclipse-accent'; // Using eclipse-accent for black/purple
-
-          // Custom styles for entry
-          let entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-white/5 ${borderColor}`;
-
-          if (move.type === 'place') {
-            message = `${playerName} placed a stone at ${coord}`;
-          } else if (move.type === 'capture') {
-            message = `${playerName} captured stone at ${coord}`;
-            entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-eclipse-highlight/10 border-l-eclipse-highlight text-eclipse-highlight`;
-          }
-
-          const messageParts = parseMessageWithCoordinates(message);
-
-          return (
-            <div key={index} className={entryBaseClass}>
-              {messageParts.map((part, partIndex) => {
-                if (part.type === 'coordinate') {
-                  return (
-                    <span
-                      key={partIndex}
-                      className={`cursor-pointer text-eclipse-highlight underline decoration-eclipse-highlight/80 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/15' : ''}`}
-                      onMouseEnter={() => handleCoordinateHover(part.content)}
-                      onMouseLeave={handleCoordinateLeave}
-                      onTouchStart={(e) => {
-                        e.preventDefault();
-                        handleCoordinateClick(part.content);
-                      }}
-                      onClick={() => handleCoordinateClick(part.content)}
-                    >
-                      {part.content}
-                    </span>
-                  );
-                }
-                return <span key={partIndex} className="opacity-90">{part.content}</span>;
-              })}
+      <div className="flex-1 min-h-0 flex gap-2">
+        <div className="flex-1 min-w-0 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent pr-1" ref={logRef}>
+          {gameState.moveHistory.length === 0 && (
+            <div className="text-xs text-white/30 italic px-2">
+              Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.
             </div>
-          );
-        })}
-        {gameState.lunarPhase !== null && gameState.turnCount > 0 && (
-          <div className="text-[10px] py-1 px-2 border-l-2 border-l-eclipse-gold bg-eclipse-gold/5 text-eclipse-gold/80 rounded-r">
-            Lunar Phase rotated to sector {gameState.lunarPhase + 1}
+          )}
+          {gameState.moveHistory.map((move, index) => {
+            const playerName = move.player === 'white' ? 'White' : 'Black';
+            const coord = posToDisplayFormat(move.positions[0]);
+
+            let message = '';
+            const isWhite = move.player === 'white';
+            const borderColor = isWhite ? 'border-l-white' : 'border-l-eclipse-accent'; // Using eclipse-accent for black/purple
+
+            // Custom styles for entry
+            let entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-white/5 ${borderColor}`;
+
+            if (move.type === 'place') {
+              message = `${playerName} placed a stone at ${coord}`;
+            } else if (move.type === 'capture') {
+              message = `${playerName} captured stone at ${coord}`;
+              entryBaseClass = `text-[11px] py-1 px-2 border-l-2 rounded-r bg-eclipse-highlight/10 border-l-eclipse-highlight text-eclipse-highlight`;
+            }
+
+            const messageParts = parseMessageWithCoordinates(message);
+
+            return (
+              <div key={index} className={entryBaseClass}>
+                {messageParts.map((part, partIndex) => {
+                  if (part.type === 'coordinate') {
+                    return (
+                      <span
+                        key={partIndex}
+                        className={`cursor-pointer text-eclipse-highlight underline decoration-eclipse-highlight/80 hover:decoration-eclipse-highlight hover:text-eclipse-highlight transition-all px-0.5 rounded ${highlightedCoord === part.content ? 'bg-eclipse-highlight/15' : ''}`}
+                        onMouseEnter={() => handleCoordinateHover(part.content)}
+                        onMouseLeave={handleCoordinateLeave}
+                        onTouchStart={(e) => {
+                          e.preventDefault();
+                          handleCoordinateClick(part.content);
+                        }}
+                        onClick={() => handleCoordinateClick(part.content)}
+                      >
+                        {part.content}
+                      </span>
+                    );
+                  }
+                  return <span key={partIndex} className="opacity-90">{part.content}</span>;
+                })}
+              </div>
+            );
+          })}
+          {gameState.lunarPhase !== null && gameState.turnCount > 0 && (
+            <div className="text-[10px] py-1 px-2 border-l-2 border-l-eclipse-gold bg-eclipse-gold/5 text-eclipse-gold/80 rounded-r">
+              Lunar Phase rotated to sector {gameState.lunarPhase + 1}
+            </div>
+          )}
+        </div>
+
+        {onlineInfo?.roomCode && (
+          <div className="w-1/2 min-w-[150px] max-w-[50%] bg-black/25 border border-white/10 rounded-xl p-2 backdrop-blur-md overflow-hidden">
+            <div className="text-[10px] font-black tracking-[0.14em] uppercase text-white/60">Online</div>
+            <div className="mt-1 text-[11px] text-white/75">
+              <span className="text-white/55">Room</span>{' '}
+              <span className="font-black text-white/90">{onlineInfo.roomCode}</span>{' '}
+              <span className="text-white/45">({onlineInfo.seat || 'spectator'})</span>
+            </div>
+            <div className="mt-1 text-[11px] text-white/65 leading-snug">
+              <div>
+                {onlineInfo.roster?.white?.name ? `White: ${onlineInfo.roster.white.name}${onlineInfo.roster.white.connected ? '' : ' (offline)'}` : 'White: —'}
+              </div>
+              <div>
+                {onlineInfo.roster?.black?.name ? `Black: ${onlineInfo.roster.black.name}${onlineInfo.roster.black.connected ? '' : ' (offline)'}` : 'Black: waiting…'}
+              </div>
+            </div>
+            {!onlineInfo.connected && (
+              <div className="mt-1 text-[10px] text-white/45">Connecting…</div>
+            )}
           </div>
         )}
       </div>

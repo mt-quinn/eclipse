@@ -56,6 +56,7 @@ export function useOnlineRoom({ host, roomCode, playerName, enabled }) {
   }, [send]);
 
   const sendSnapshot = useCallback((next) => {
+    // next: { baseVersion: number, state: any }
     send({ type: 'snapshot', ...next });
   }, [send]);
 

@@ -128,6 +128,7 @@ function App() {
     if (!snap || typeof snap.version !== 'number' || !snap.state) return;
     if (snap.version <= lastAppliedVersionRef.current) return;
     lastAppliedVersionRef.current = snap.version;
+    onlineVersionRef.current = Math.max(onlineVersionRef.current, snap.version);
     suppressOnlineSendRef.current = true;
     try {
       game.setFullState(decodeGameState(snap.state));
@@ -142,17 +143,16 @@ function App() {
     if (!online.connected) return;
     if (online.snapshot) return;
     if (online.role.seat !== 'white') return; // first seat publishes initial state
-    const version = (onlineVersionRef.current += 1);
-    online.sendSnapshot({ version, state: encodeGameState(game.gameState) });
-  }, [gameMode, online.connected, online.role.seat, online.snapshot, online, game.gameState]);
+    // Server uses baseVersion gating; initial base is 0.
+    online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.getState()) });
+  }, [gameMode, online.connected, online.role.seat, online.snapshot, online, game]);
 
   const onlineProcessTurn = () => {
     game.processTurn();
     if (gameMode !== 'online') return;
     if (suppressOnlineSendRef.current) return;
     if (online.role.seat !== 'white' && online.role.seat !== 'black') return;
-    const version = (onlineVersionRef.current += 1);
-    online.sendSnapshot({ version, state: encodeGameState(game.gameState) });
+    online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.getState()) });
   };
 
   if (showStartScreen) {
@@ -213,6 +213,12 @@ function App() {
             onCoordinateHighlight={setHighlightedPos}
             showCoordinates={showCoordinates}
             onShowCoordinatesChange={setShowCoordinates}
+            onlineInfo={gameMode === 'online' ? {
+              roomCode: onlineRoomCode,
+              seat: online.role.seat,
+              roster: online.roster,
+              connected: online.connected,
+            } : null}
           />
         </div>
 
@@ -231,19 +237,7 @@ function App() {
           />
         )}
 
-        {gameMode === 'online' && (
-          <div className="absolute left-3 bottom-3 z-20 text-[11px] text-white/70 bg-black/35 border border-white/10 rounded-xl px-3 py-2 backdrop-blur-md">
-            <div className="font-black tracking-[0.12em] uppercase text-white/60">Online</div>
-            <div className="mt-0.5">
-              <span className="text-white/70">Room</span> <span className="font-black text-white/90">{onlineRoomCode}</span>
-            </div>
-            <div className="mt-0.5 text-white/60">
-              {online.roster.white?.name ? `White: ${online.roster.white.name}${online.roster.white.connected ? '' : ' (offline)'}` : 'White: —'}
-              {' • '}
-              {online.roster.black?.name ? `Black: ${online.roster.black.name}${online.roster.black.connected ? '' : ' (offline)'}` : 'Black: waiting…'}
-            </div>
-          </div>
-        )}
+        {/* online HUD moved into the board area to avoid clipping on mobile */}
       </div>
     </div>
   );
