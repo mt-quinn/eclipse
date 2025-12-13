@@ -35,12 +35,11 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
   const socketRef = useRef(null);
 
   const [connected, setConnected] = useState(false);
-  const [role, setRole] = useState({ seat: 'spectator' }); // { seat: 'white'|'black'|'spectator' }
+  const [role, setRole] = useState({ seat: 'connecting' }); // { seat: 'white'|'black'|'full'|'connecting' }
   const [roster, setRoster] = useState({
     roomCode: null,
     white: null,
     black: null,
-    spectators: 0,
   });
   const [snapshot, setSnapshot] = useState(null); // { version, state }
 
@@ -88,12 +87,11 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
       if (!data || typeof data.type !== 'string') return;
 
       if (data.type === 'init') {
-        setRole({ seat: data.seat || 'spectator' });
+        setRole({ seat: data.seat || 'connecting' });
         setRoster({
           roomCode: data.roomCode || roomCode,
           white: data.white || null,
           black: data.black || null,
-          spectators: data.spectators || 0,
         });
         if (data.snapshot) setSnapshot(data.snapshot);
       } else if (data.type === 'roster') {
@@ -102,7 +100,6 @@ export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', ena
           roomCode: data.roomCode || prev.roomCode || roomCode,
           white: data.white || null,
           black: data.black || null,
-          spectators: data.spectators || 0,
         }));
       } else if (data.type === 'snapshot') {
         setSnapshot(data.snapshot);

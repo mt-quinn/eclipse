@@ -183,7 +183,7 @@ function GameLog({
             <div className="mt-1 text-[11px] text-white/75">
               <span className="text-white/55">Room</span>{' '}
               <span className="font-black text-white/90">{onlineInfo.roomCode}</span>{' '}
-              <span className="text-white/45">({onlineInfo.seat || 'spectator'})</span>
+            <span className="text-white/45">({onlineInfo.seat || 'connecting'})</span>
             </div>
             <div className="mt-1 text-[11px] text-white/65 leading-snug">
               <div>

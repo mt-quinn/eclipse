@@ -9,15 +9,13 @@ export default class Server implements Party.Server {
       white?: { clientId: string; name: string; conns: Set<string>; lastSeen: number };
       black?: { clientId: string; name: string; conns: Set<string>; lastSeen: number };
     };
-    spectators: Record<string, { clientId: string; name: string }>;
     snapshot: null | { version: number; state: unknown };
   } = {
     seats: {},
-    spectators: {},
     snapshot: null,
   };
 
-  private connSeat: Record<string, "white" | "black" | "spectator"> = {};
+  private connSeat: Record<string, "white" | "black" | "full"> = {};
 
   private parseIdentity(url: string) {
     const u = new URL(url);
@@ -39,7 +37,6 @@ export default class Server implements Party.Server {
       roomCode: this.room.id,
       white: this.state.seats.white ? { name: this.state.seats.white.name, connected: this.state.seats.white.conns.size > 0 } : null,
       black: this.state.seats.black ? { name: this.state.seats.black.name, connected: this.state.seats.black.conns.size > 0 } : null,
-      spectators: Object.keys(this.state.spectators).length,
     });
     this.room.broadcast(msg);
   }
@@ -76,8 +73,8 @@ export default class Server implements Party.Server {
         this.state.seats.black = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
         seat = "black";
       } else {
-        this.state.spectators[conn.id] = { clientId, name };
-        seat = "spectator";
+        // No spectation supported: reject extra clients.
+        seat = "full";
       }
     } else {
       // Rejoin existing seat
@@ -98,10 +95,19 @@ export default class Server implements Party.Server {
         seat,
         white: this.state.seats.white ? { name: this.state.seats.white.name, connected: this.state.seats.white.conns.size > 0 } : null,
         black: this.state.seats.black ? { name: this.state.seats.black.name, connected: this.state.seats.black.conns.size > 0 } : null,
-        spectators: Object.keys(this.state.spectators).length,
         snapshot: this.state.snapshot,
+        error: seat === "full" ? "ROOM_FULL" : undefined,
       })
     );
+
+    if (seat === "full") {
+      try {
+        conn.close(4001, "room_full");
+      } catch {
+        // ignore
+      }
+      return;
+    }
 
     this.broadcastRoster();
   }
@@ -109,12 +115,6 @@ export default class Server implements Party.Server {
   onClose(conn: Party.Connection) {
     const seat = this.connSeat[conn.id];
     delete this.connSeat[conn.id];
-
-    if (seat === "spectator" && this.state.spectators[conn.id]) {
-      delete this.state.spectators[conn.id];
-      this.broadcastRoster();
-      return;
-    }
 
     if (seat === "white" && this.state.seats.white) {
       this.state.seats.white.conns.delete(conn.id);

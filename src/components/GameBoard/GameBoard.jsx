@@ -1497,9 +1497,14 @@ function GameBoard({
   const handleNodeClick = (pos) => {
     if (gameState.gameOver || isAnimating) return;
     if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
+    if (gameMode === 'online' && onlineSeat === 'full') {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'FULL');
+      return;
+    }
     if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
       const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'SPECTATOR');
+      createLockedAnimation(coords.x, coords.y, 'WAIT');
       return;
     }
     if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
@@ -1545,9 +1550,14 @@ function GameBoard({
   const handleStoneClick = (pos) => {
     if (gameState.gameOver || isAnimating) return;
     if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
+    if (gameMode === 'online' && onlineSeat === 'full') {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'FULL');
+      return;
+    }
     if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
       const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'SPECTATOR');
+      createLockedAnimation(coords.x, coords.y, 'WAIT');
       return;
     }
     if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
