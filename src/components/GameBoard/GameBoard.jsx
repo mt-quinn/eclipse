@@ -245,40 +245,8 @@ function GameBoard({
     boardFaceClip.appendChild(boardFaceCircle);
     defs.appendChild(boardFaceClip);
 
-    // Subtle grain overlay filter:
-    // Apply this to a faint white overlay circle, so it adds texture without flattening the base gradient.
-    const grainFilter = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
-    grainFilter.setAttribute('id', 'boardGrain');
-    grainFilter.setAttribute('x', '-20%');
-    grainFilter.setAttribute('y', '-20%');
-    grainFilter.setAttribute('width', '140%');
-    grainFilter.setAttribute('height', '140%');
-    const feTurbulence = document.createElementNS('http://www.w3.org/2000/svg', 'feTurbulence');
-    feTurbulence.setAttribute('type', 'fractalNoise');
-    feTurbulence.setAttribute('baseFrequency', '1.6');
-    feTurbulence.setAttribute('numOctaves', '2');
-    feTurbulence.setAttribute('seed', '9');
-    feTurbulence.setAttribute('result', 'noise');
-    const feColorMatrix = document.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
-    feColorMatrix.setAttribute('type', 'matrix');
-    // Convert noise to alpha, keep it extremely subtle
-    feColorMatrix.setAttribute(
-      'values',
-      '0 0 0 0 0  ' +
-      '0 0 0 0 0  ' +
-      '0 0 0 0 0  ' +
-      '0 0 0 0.10 0'
-    );
-    feColorMatrix.setAttribute('in', 'noise');
-    feColorMatrix.setAttribute('result', 'noiseAlpha');
-    const feComposite = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
-    feComposite.setAttribute('in', 'SourceGraphic');
-    feComposite.setAttribute('in2', 'noiseAlpha');
-    feComposite.setAttribute('operator', 'in');
-    grainFilter.appendChild(feTurbulence);
-    grainFilter.appendChild(feColorMatrix);
-    grainFilter.appendChild(feComposite);
-    defs.appendChild(grainFilter);
+    // PERF: Avoid feTurbulence-based grain. Mobile browsers often recompute it during animations,
+    // which destroys FPS. We use a tiny static grain tile image overlay instead (see boardBase).
 
     // Stronger board shadow (to lift board off background)
     const boardShadowFilter = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
@@ -429,75 +397,49 @@ function GameBoard({
     blackStoneGradient.appendChild(blackStop2);
     defs.appendChild(blackStoneGradient);
 
-    // Stone texture filters (go-like, subtle and tactile)
-    // White: fine speckle
-    const whiteStoneTexture = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
-    whiteStoneTexture.setAttribute('id', 'whiteStoneTexture');
-    whiteStoneTexture.setAttribute('x', '-30%');
-    whiteStoneTexture.setAttribute('y', '-30%');
-    whiteStoneTexture.setAttribute('width', '160%');
-    whiteStoneTexture.setAttribute('height', '160%');
-    whiteStoneTexture.setAttribute('color-interpolation-filters', 'sRGB');
-    const wTurb = document.createElementNS('http://www.w3.org/2000/svg', 'feTurbulence');
-    wTurb.setAttribute('type', 'fractalNoise');
-    wTurb.setAttribute('baseFrequency', '0.85');
-    wTurb.setAttribute('numOctaves', '2');
-    wTurb.setAttribute('seed', '3');
-    wTurb.setAttribute('result', 'wNoise');
-    const wAlpha = document.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
-    wAlpha.setAttribute('in', 'wNoise');
-    wAlpha.setAttribute('type', 'matrix');
-    // Keep the speckle extremely subtle via alpha
-    wAlpha.setAttribute(
-      'values',
-      '0 0 0 0 0  ' +
-      '0 0 0 0 0  ' +
-      '0 0 0 0 0  ' +
-      '0 0 0 0.18 0'
-    );
-    wAlpha.setAttribute('result', 'wNoiseA');
-    const wIn = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
-    wIn.setAttribute('in', 'SourceGraphic');
-    wIn.setAttribute('in2', 'wNoiseA');
-    wIn.setAttribute('operator', 'in');
-    whiteStoneTexture.appendChild(wTurb);
-    whiteStoneTexture.appendChild(wAlpha);
-    whiteStoneTexture.appendChild(wIn);
-    defs.appendChild(whiteStoneTexture);
+    // PERF: Avoid feTurbulence-based stone textures. Replace with cheap repeating patterns.
+    const stoneSpeckleWhite = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
+    stoneSpeckleWhite.setAttribute('id', 'stoneSpeckleWhite');
+    stoneSpeckleWhite.setAttribute('patternUnits', 'userSpaceOnUse');
+    stoneSpeckleWhite.setAttribute('width', '18');
+    stoneSpeckleWhite.setAttribute('height', '18');
+    // a few dark specks
+    [
+      ['3', '4', '0.7'],
+      ['11', '6', '0.6'],
+      ['7', '12', '0.8'],
+      ['15', '14', '0.6'],
+      ['5', '16', '0.55'],
+    ].forEach(([cx, cy, r]) => {
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('cx', cx);
+      dot.setAttribute('cy', cy);
+      dot.setAttribute('r', r);
+      dot.setAttribute('fill', 'rgba(0,0,0,0.10)');
+      stoneSpeckleWhite.appendChild(dot);
+    });
+    defs.appendChild(stoneSpeckleWhite);
 
-    // Black: soft marbling
-    const blackStoneTexture = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
-    blackStoneTexture.setAttribute('id', 'blackStoneTexture');
-    blackStoneTexture.setAttribute('x', '-30%');
-    blackStoneTexture.setAttribute('y', '-30%');
-    blackStoneTexture.setAttribute('width', '160%');
-    blackStoneTexture.setAttribute('height', '160%');
-    blackStoneTexture.setAttribute('color-interpolation-filters', 'sRGB');
-    const bTurb = document.createElementNS('http://www.w3.org/2000/svg', 'feTurbulence');
-    bTurb.setAttribute('type', 'fractalNoise');
-    bTurb.setAttribute('baseFrequency', '0.18');
-    bTurb.setAttribute('numOctaves', '3');
-    bTurb.setAttribute('seed', '5');
-    bTurb.setAttribute('result', 'bNoise');
-    const bAlpha = document.createElementNS('http://www.w3.org/2000/svg', 'feColorMatrix');
-    bAlpha.setAttribute('in', 'bNoise');
-    bAlpha.setAttribute('type', 'matrix');
-    bAlpha.setAttribute(
-      'values',
-      '0 0 0 0 0  ' +
-      '0 0 0 0 0  ' +
-      '0 0 0 0 0  ' +
-      '0 0 0 0.22 0'
-    );
-    bAlpha.setAttribute('result', 'bNoiseA');
-    const bIn = document.createElementNS('http://www.w3.org/2000/svg', 'feComposite');
-    bIn.setAttribute('in', 'SourceGraphic');
-    bIn.setAttribute('in2', 'bNoiseA');
-    bIn.setAttribute('operator', 'in');
-    blackStoneTexture.appendChild(bTurb);
-    blackStoneTexture.appendChild(bAlpha);
-    blackStoneTexture.appendChild(bIn);
-    defs.appendChild(blackStoneTexture);
+    const stoneSpeckleBlack = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
+    stoneSpeckleBlack.setAttribute('id', 'stoneSpeckleBlack');
+    stoneSpeckleBlack.setAttribute('patternUnits', 'userSpaceOnUse');
+    stoneSpeckleBlack.setAttribute('width', '24');
+    stoneSpeckleBlack.setAttribute('height', '24');
+    // a few soft light blobs (marbling hint)
+    [
+      ['6', '7', '3.2', '2.2'],
+      ['16', '12', '4.6', '3.2'],
+      ['10', '19', '3.8', '2.6'],
+    ].forEach(([cx, cy, rx, ry]) => {
+      const blob = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+      blob.setAttribute('cx', cx);
+      blob.setAttribute('cy', cy);
+      blob.setAttribute('rx', rx);
+      blob.setAttribute('ry', ry);
+      blob.setAttribute('fill', 'rgba(255,255,255,0.07)');
+      stoneSpeckleBlack.appendChild(blob);
+    });
+    defs.appendChild(stoneSpeckleBlack);
 
     // Drop shadow filter
     const dropShadow = document.createElementNS('http://www.w3.org/2000/svg', 'filter');
@@ -690,15 +632,20 @@ function GameBoard({
       lightingOverlay.style.pointerEvents = 'none';
       boardBase.appendChild(lightingOverlay);
 
-      // Grain overlay (adds tactile texture without changing base color/contrast)
-      const grainOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      grainOverlay.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      grainOverlay.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-      grainOverlay.setAttribute('r', '294');
-      grainOverlay.setAttribute('fill', 'rgba(255, 255, 255, 0.06)');
-      grainOverlay.style.filter = 'url(#boardGrain)';
-      grainOverlay.style.pointerEvents = 'none';
-      boardBase.appendChild(grainOverlay);
+      // Grain overlay (static image tile; avoids expensive feTurbulence during animation on mobile)
+      const grainImg = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+      grainImg.setAttribute('x', '0');
+      grainImg.setAttribute('y', '0');
+      grainImg.setAttribute('width', String(BOARD_CONFIG.VIEWBOX_SIZE));
+      grainImg.setAttribute('height', String(BOARD_CONFIG.VIEWBOX_SIZE));
+      grainImg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      grainImg.setAttribute('opacity', '0.22');
+      grainImg.setAttribute('clip-path', 'url(#boardFaceClip)');
+      grainImg.style.pointerEvents = 'none';
+      grainImg.style.mixBlendMode = 'overlay';
+      grainImg.setAttribute('href', '/textures/grain_tile.svg');
+      grainImg.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '/textures/grain_tile.svg');
+      boardBase.appendChild(grainImg);
 
       // Inner bevel highlight (top-left shine)
       const bevel = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
@@ -1165,14 +1112,13 @@ function GameBoard({
         svg.appendChild(stoneCircle);
 
         // --- Stone material overlays (go-esque texture + softer highlight) ---
-        // Texture overlay (clipped by filter to subtle grain/marbling)
+        // Texture overlay (cheap pattern; avoids feTurbulence filters for mobile FPS)
         const texture = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         texture.setAttribute('cx', coords.x);
         texture.setAttribute('cy', coords.y);
         texture.setAttribute('r', '15');
-        texture.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.10)');
-        texture.style.filter = stone.player === PLAYERS.WHITE ? 'url(#whiteStoneTexture)' : 'url(#blackStoneTexture)';
-        texture.style.opacity = stone.player === PLAYERS.WHITE ? '0.7' : '0.55';
+        texture.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'url(#stoneSpeckleWhite)' : 'url(#stoneSpeckleBlack)');
+        texture.style.opacity = stone.player === PLAYERS.WHITE ? '0.85' : '0.75';
         texture.style.pointerEvents = 'none';
         texture.style.mixBlendMode = 'overlay';
         svg.appendChild(texture);

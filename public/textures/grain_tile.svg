@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="transparent"/>
+  <!-- subtle grain: sparse dots + a few tiny streaks; designed to be used at low opacity with overlay/soft-light -->
+  <g fill="rgba(255,255,255,0.10)">
+    <circle cx="6" cy="9" r="0.8"/><circle cx="14" cy="22" r="0.7"/><circle cx="28" cy="7" r="0.9"/>
+    <circle cx="35" cy="18" r="0.7"/><circle cx="41" cy="11" r="0.8"/><circle cx="52" cy="25" r="0.7"/>
+    <circle cx="58" cy="12" r="0.9"/><circle cx="9" cy="34" r="0.7"/><circle cx="18" cy="41" r="0.8"/>
+    <circle cx="26" cy="33" r="0.7"/><circle cx="39" cy="38" r="0.8"/><circle cx="49" cy="44" r="0.7"/>
+    <circle cx="57" cy="36" r="0.8"/><circle cx="12" cy="55" r="0.9"/><circle cx="23" cy="58" r="0.7"/>
+    <circle cx="33" cy="52" r="0.8"/><circle cx="46" cy="57" r="0.9"/><circle cx="55" cy="54" r="0.7"/>
+  </g>
+  <g fill="rgba(0,0,0,0.08)">
+    <circle cx="11" cy="14" r="0.7"/><circle cx="20" cy="9" r="0.6"/><circle cx="31" cy="24" r="0.7"/>
+    <circle cx="44" cy="20" r="0.6"/><circle cx="60" cy="28" r="0.7"/><circle cx="5" cy="47" r="0.6"/>
+    <circle cx="16" cy="50" r="0.7"/><circle cx="29" cy="44" r="0.6"/><circle cx="42" cy="49" r="0.7"/>
+    <circle cx="61" cy="46" r="0.6"/>
+  </g>
+  <g stroke="rgba(255,255,255,0.07)" stroke-width="0.6" stroke-linecap="round">
+    <line x1="8" y1="27" x2="14" y2="28"/>
+    <line x1="22" y1="15" x2="26" y2="16"/>
+    <line x1="38" y1="29" x2="44" y2="30"/>
+    <line x1="47" y1="9" x2="52" y2="10"/>
+    <line x1="20" y1="36" x2="25" y2="37"/>
+    <line x1="34" y1="58" x2="40" y2="59"/>
+  </g>
+</svg>
+
