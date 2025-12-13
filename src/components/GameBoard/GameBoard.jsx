@@ -1468,7 +1468,7 @@ function GameBoard({
       svg.appendChild(subtitle);
     }
 
-  }, [gameState, gameMode, showCoordinates, highlightedPos, aiCallout]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gameState, gameMode, showCoordinates, highlightedPos, aiCallout, onlineSeat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const createLockedAnimation = (x, y, message = 'LOCKED!') => {
     if (!svgRef.current) return;
