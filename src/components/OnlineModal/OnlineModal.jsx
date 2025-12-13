@@ -12,6 +12,7 @@ export default function OnlineModal({
   onClose,
   ignoreRefs = [],
   defaultName = '',
+  onlineHost = '',
   onJoin, // ({ name, roomCode })
 }) {
   const panelRef = useRef(null);
@@ -57,6 +58,10 @@ export default function OnlineModal({
   };
 
   const doJoin = () => {
+    if (!onlineHost) {
+      setError('Online is not configured (missing PartyKit host).');
+      return;
+    }
     const n = ensureName();
     if (!n) return;
     if (!normalizedRoom) {
@@ -73,6 +78,10 @@ export default function OnlineModal({
   };
 
   const doHost = () => {
+    if (!onlineHost) {
+      setError('Online is not configured (missing PartyKit host).');
+      return;
+    }
     const n = ensureName();
     if (!n) return;
     const rc = makeRoomCode();
@@ -102,6 +111,11 @@ export default function OnlineModal({
       </div>
 
       <div className="space-y-3">
+        {!onlineHost && (
+          <div className="text-[11px] text-red-200 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2 text-center">
+            Online is not configured. Set <span className="font-black">VITE_PARTYKIT_HOST</span> on Vercel.
+          </div>
+        )}
         <div>
           <div className="text-[10px] font-black tracking-[0.16em] text-white/55 uppercase mb-2 select-none">
             Username

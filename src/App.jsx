@@ -36,7 +36,15 @@ function App() {
       return '';
     }
   });
-  const onlineHost = (import.meta.env.VITE_PARTYKIT_HOST || '').trim();
+  const onlineHost = (() => {
+    const envHost = (import.meta.env.VITE_PARTYKIT_HOST || '').trim();
+    if (envHost) return envHost;
+    try {
+      return (localStorage.getItem('eclipse.partykitHost') || '').trim();
+    } catch {
+      return '';
+    }
+  })();
   const online = useOnlineRoom({
     host: onlineHost,
     roomCode: gameMode === 'online' ? onlineRoomCode : null,
@@ -162,6 +170,7 @@ function App() {
         aiDifficulty={aiDifficulty}
         onDifficultyChange={setAiDifficulty}
         aiName={aiName}
+        onlineHost={onlineHost}
       />
     );
   }
