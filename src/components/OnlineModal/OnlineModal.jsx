@@ -13,6 +13,7 @@ export default function OnlineModal({
   ignoreRefs = [],
   defaultName = '',
   onlineHost = '',
+  envOnlineHost = '',
   onSetOnlineHost,
   onJoin, // ({ name, roomCode })
 }) {
@@ -147,6 +148,9 @@ export default function OnlineModal({
           </div>
           <div className="mt-1 text-[10px] text-white/40">
             Using: <span className="font-semibold text-white/70">{resolvedHost || '—'}</span>
+          </div>
+          <div className="mt-0.5 text-[10px] text-white/30">
+            Env: <span className="font-semibold text-white/50">{(envOnlineHost || '').trim() || '—'}</span>
           </div>
         </div>
         <div>

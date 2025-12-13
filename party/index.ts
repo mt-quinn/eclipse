@@ -6,8 +6,8 @@ export default class Server implements Party.Server {
   state: {
     // Seats are reserved by clientId so refresh reconnects to the same seat.
     seats: {
-      white?: { clientId: string; name: string; conns: Set<string> };
-      black?: { clientId: string; name: string; conns: Set<string> };
+      white?: { clientId: string; name: string; conns: Set<string>; lastSeen: number };
+      black?: { clientId: string; name: string; conns: Set<string>; lastSeen: number };
     };
     spectators: Record<string, { clientId: string; name: string }>;
     snapshot: null | { version: number; state: unknown };
@@ -50,11 +50,18 @@ export default class Server implements Party.Server {
     let seat = this.seatForClientId(clientId);
 
     if (!seat) {
-      if (!this.state.seats.white) {
-        this.state.seats.white = { clientId, name, conns: new Set([conn.id]) };
+      // If a seat exists but is disconnected, allow immediate takeover (anti-desync > anti-cheat).
+      if (this.state.seats.white && this.state.seats.white.conns.size === 0) {
+        this.state.seats.white = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
         seat = "white";
+      } else if (!this.state.seats.white) {
+        this.state.seats.white = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
+        seat = "white";
+      } else if (this.state.seats.black && this.state.seats.black.conns.size === 0) {
+        this.state.seats.black = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
+        seat = "black";
       } else if (!this.state.seats.black) {
-        this.state.seats.black = { clientId, name, conns: new Set([conn.id]) };
+        this.state.seats.black = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
         seat = "black";
       } else {
         this.state.spectators[conn.id] = { clientId, name };
@@ -66,6 +73,7 @@ export default class Server implements Party.Server {
       if (s) {
         s.name = name || s.name;
         s.conns.add(conn.id);
+        s.lastSeen = Date.now();
       }
     }
 
@@ -98,9 +106,11 @@ export default class Server implements Party.Server {
 
     if (seat === "white" && this.state.seats.white) {
       this.state.seats.white.conns.delete(conn.id);
+      this.state.seats.white.lastSeen = Date.now();
     }
     if (seat === "black" && this.state.seats.black) {
       this.state.seats.black.conns.delete(conn.id);
+      this.state.seats.black.lastSeen = Date.now();
     }
     this.broadcastRoster();
   }

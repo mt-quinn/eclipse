@@ -1470,7 +1470,7 @@ function GameBoard({
 
   }, [gameState, gameMode, showCoordinates, highlightedPos, aiCallout]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const createLockedAnimation = (x, y) => {
+  const createLockedAnimation = (x, y, message = 'LOCKED!') => {
     if (!svgRef.current) return;
     const svg = svgRef.current;
 
@@ -1483,7 +1483,7 @@ function GameBoard({
     text.setAttribute('font-size', '14');
     text.setAttribute('font-weight', '900');
     text.setAttribute('font-family', 'var(--font-family)');
-    text.textContent = 'LOCKED!';
+    text.textContent = message;
     text.classList.add('locked-text');
     text.style.pointerEvents = 'none';
     text.style.filter = 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8))';
@@ -1497,8 +1497,16 @@ function GameBoard({
   const handleNodeClick = (pos) => {
     if (gameState.gameOver || isAnimating) return;
     if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
-    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) return;
-    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) return;
+    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'SPECTATOR');
+      return;
+    }
+    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'WAIT');
+      return;
+    }
 
     // Locked feedback for the current player
     const key = posToKey(pos);
@@ -1537,8 +1545,16 @@ function GameBoard({
   const handleStoneClick = (pos) => {
     if (gameState.gameOver || isAnimating) return;
     if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
-    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) return;
-    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) return;
+    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'SPECTATOR');
+      return;
+    }
+    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'WAIT');
+      return;
+    }
 
     const key = posToKey(pos);
     const stone = gameState.board[key];

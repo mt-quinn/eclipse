@@ -53,6 +53,7 @@ function App() {
   });
   const onlineVersionRef = useRef(0);
   const lastAppliedVersionRef = useRef(-1);
+  const pendingOnlineSendRef = useRef(false);
 
   const handleStartGame = (mode, payload = 2) => {
     setGameMode(mode);
@@ -151,16 +152,27 @@ function App() {
     if (!online.connected) return;
     if (online.snapshot) return;
     if (online.role.seat !== 'white') return; // first seat publishes initial state
-    // Server uses baseVersion gating; initial base is 0.
-    online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.getState()) });
-  }, [gameMode, online.connected, online.role.seat, online.snapshot, online, game]);
+    pendingOnlineSendRef.current = true;
+  }, [gameMode, online.connected, online.role.seat, online.snapshot]);
+
+  // Send snapshot after state updates have actually applied (prevents stale-state sends).
+  useEffect(() => {
+    if (gameMode !== 'online') return;
+    if (!online.connected) return;
+    if (suppressOnlineSendRef.current) return;
+    if (!pendingOnlineSendRef.current) return;
+    if (online.role.seat !== 'white' && online.role.seat !== 'black') return;
+
+    pendingOnlineSendRef.current = false;
+    online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.gameState) });
+  }, [gameMode, online.connected, online.role.seat, online, game.gameState]);
 
   const onlineProcessTurn = () => {
     game.processTurn();
     if (gameMode !== 'online') return;
     if (suppressOnlineSendRef.current) return;
     if (online.role.seat !== 'white' && online.role.seat !== 'black') return;
-    online.sendSnapshot({ baseVersion: onlineVersionRef.current, state: encodeGameState(game.getState()) });
+    pendingOnlineSendRef.current = true;
   };
 
   if (showStartScreen) {
@@ -171,6 +183,7 @@ function App() {
         onDifficultyChange={setAiDifficulty}
         aiName={aiName}
         onlineHost={onlineHost}
+        envOnlineHost={envHost}
         onSetOnlineHost={(h) => {
           const next = (h || '').trim();
           setPartykitHostOverride(next);
