@@ -75,11 +75,16 @@ export default function OnlineModal({
   const doHost = () => {
     const n = ensureName();
     if (!n) return;
-    const rc = normalizedRoom || makeRoomCode();
-    if (!normalizedRoom) setRoomCode(rc);
+    const rc = makeRoomCode();
+    setRoomCode(rc);
     setError(null);
     try {
       localStorage.setItem('eclipse.playerName', n);
+    } catch {
+      // ignore
+    }
+    try {
+      navigator?.clipboard?.writeText?.(rc);
     } catch {
       // ignore
     }
@@ -87,10 +92,11 @@ export default function OnlineModal({
   };
 
   return (
-    <div
-      ref={panelRef}
-      className="absolute left-1/2 -translate-x-1/2 top-full mt-3 w-[360px] max-w-[92vw] glass rounded-2xl border border-white/10 shadow-2xl p-4 z-50"
-    >
+    <div className="fixed inset-0 z-50 pointer-events-none">
+      <div
+        ref={panelRef}
+        className="pointer-events-auto absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] max-w-[92vw] max-h-[80vh] overflow-y-auto glass rounded-2xl border border-white/10 shadow-2xl p-4"
+      >
       <div className="text-[10px] font-black tracking-[0.18em] text-white/60 uppercase mb-3 select-none text-center">
         Online Multiplayer
       </div>
@@ -100,25 +106,40 @@ export default function OnlineModal({
           <div className="text-[10px] font-black tracking-[0.16em] text-white/55 uppercase mb-2 select-none">
             Username
           </div>
-          <input
-            type="text"
-            value={name}
-            maxLength={18}
-            placeholder="Player"
-            inputMode="text"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25"
-            onChange={(e) => setName(e.currentTarget.value)}
-            onFocus={(e) => {
-              const x = window.scrollX;
-              const y = window.scrollY;
-              void e.currentTarget.offsetHeight;
-              requestAnimationFrame(() => window.scrollTo(x, y));
-            }}
-          />
+          <div className="flex items-stretch gap-2">
+            <input
+              type="text"
+              value={name}
+              maxLength={18}
+              placeholder="Player"
+              inputMode="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25"
+              onChange={(e) => setName(e.currentTarget.value)}
+              onFocus={(e) => {
+                const x = window.scrollX;
+                const y = window.scrollY;
+                void e.currentTarget.offsetHeight;
+                requestAnimationFrame(() => window.scrollTo(x, y));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') doHost();
+              }}
+            />
+            <button
+              className="px-4 py-2 bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-xl border border-white/10 shadow-lg hover:shadow-purple-500/30 text-[12px] font-black uppercase tracking-[0.18em] text-white transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
+              onClick={doHost}
+              type="button"
+            >
+              Host
+            </button>
+          </div>
+          <div className="mt-2 text-[11px] text-white/40 text-center">
+            Host generates a code if empty and copies it to your clipboard.
+          </div>
         </div>
 
         <div>
@@ -127,28 +148,37 @@ export default function OnlineModal({
               Room Code
             </div>
           </div>
-          <input
-            type="text"
-            value={roomCode}
-            maxLength={10}
-            placeholder="ABCDE"
-            inputMode="text"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            className="w-full px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25 tracking-[0.22em] font-black uppercase text-center"
-            onChange={(e) => setRoomCode(e.currentTarget.value.toUpperCase())}
-            onFocus={(e) => {
-              const x = window.scrollX;
-              const y = window.scrollY;
-              void e.currentTarget.offsetHeight;
-              requestAnimationFrame(() => window.scrollTo(x, y));
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') doJoin();
-            }}
-          />
+          <div className="flex items-stretch gap-2">
+            <input
+              type="text"
+              value={roomCode}
+              maxLength={10}
+              placeholder="ABCDE"
+              inputMode="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              className="flex-1 px-3 py-2 bg-black/30 border border-white/10 rounded-xl text-[16px] leading-5 sm:text-sm sm:leading-5 text-white/90 placeholder:text-white/30 focus:outline-none focus:border-white/25 tracking-[0.22em] font-black uppercase text-center"
+              onChange={(e) => setRoomCode(e.currentTarget.value.toUpperCase())}
+              onFocus={(e) => {
+                const x = window.scrollX;
+                const y = window.scrollY;
+                void e.currentTarget.offsetHeight;
+                requestAnimationFrame(() => window.scrollTo(x, y));
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') doJoin();
+              }}
+            />
+            <button
+              className="px-4 py-2 bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-xl border border-white/10 shadow-lg hover:shadow-purple-500/30 text-[12px] font-black uppercase tracking-[0.18em] text-white transition-all duration-200 active:scale-[0.98] whitespace-nowrap"
+              onClick={doJoin}
+              type="button"
+            >
+              Join
+            </button>
+          </div>
           <div className="mt-2 text-[11px] text-white/40 text-center">
             Use the same code on both devices.
           </div>
@@ -156,26 +186,15 @@ export default function OnlineModal({
 
         {error && <div className="text-[11px] text-red-300 text-center font-semibold">{error}</div>}
 
-        <div className="flex items-center gap-2">
+        <div className="flex justify-center pt-1">
           <button
-            className="flex-1 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-2xl border border-white/10 shadow-lg hover:shadow-purple-500/30 transition-all duration-200 active:scale-[0.98]"
-            onClick={doJoin}
-          >
-            Join
-          </button>
-          <button
-            className="flex-1 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white bg-gradient-to-r from-eclipse-accent to-purple-800 hover:from-purple-500 hover:to-purple-700 rounded-2xl border border-white/10 shadow-lg hover:shadow-purple-500/30 transition-all duration-200 active:scale-[0.98]"
-            onClick={doHost}
-          >
-            Host
-          </button>
-          <button
-            className="px-4 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white/70 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all duration-200 active:scale-[0.98]"
+            className="px-5 py-3 text-[13px] font-black uppercase tracking-[0.18em] text-white/70 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/10 transition-all duration-200 active:scale-[0.98]"
             onClick={onClose}
           >
             Cancel
           </button>
         </div>
+      </div>
       </div>
     </div>
   );
