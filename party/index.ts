@@ -23,7 +23,8 @@ export default class Server implements Party.Server {
     const u = new URL(url);
     const cid = (u.searchParams.get("cid") || "").slice(0, 64);
     const name = (u.searchParams.get("name") || "Player").trim().slice(0, 18) || "Player";
-    return { cid, name };
+    const intent = (u.searchParams.get("intent") || "join").toLowerCase();
+    return { cid, name, intent };
   }
 
   private seatForClientId(clientId: string) {
@@ -47,7 +48,18 @@ export default class Server implements Party.Server {
     const ident = this.parseIdentity(ctx.request.url);
     const clientId = ident.cid || conn.id; // fallback so seat assignment still works even if query is missing
     const name = ident.name;
+    const intent = ident.intent;
     let seat = this.seatForClientId(clientId);
+
+    // If a host connects, force-claim the white seat (anti-desync > anti-cheat).
+    if (intent === "host") {
+      this.state.seats.white = { clientId, name, conns: new Set([conn.id]), lastSeen: Date.now() };
+      seat = "white";
+      // If this client was previously black, clear that reservation.
+      if (this.state.seats.black?.clientId === clientId) {
+        this.state.seats.black = undefined;
+      }
+    }
 
     if (!seat) {
       // If a seat exists but is disconnected, allow immediate takeover (anti-desync > anti-cheat).

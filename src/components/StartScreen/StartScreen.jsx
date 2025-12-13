@@ -88,9 +88,9 @@ function StartScreen({ onStartGame, aiDifficulty, onDifficultyChange, aiName, on
               onlineHost={onlineHost}
               envOnlineHost={envOnlineHost}
               onSetOnlineHost={onSetOnlineHost}
-              onJoin={({ name, roomCode }) => {
+              onJoin={({ name, roomCode, intent }) => {
                 setOnlineOpen(false);
-                onStartGame?.('online', { name, roomCode });
+                onStartGame?.('online', { name, roomCode, intent });
               }}
             />
           </div>

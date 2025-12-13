@@ -29,7 +29,7 @@ function getOrCreateClientId() {
   }
 }
 
-export function useOnlineRoom({ host, roomCode, playerName, enabled }) {
+export function useOnlineRoom({ host, roomCode, playerName, intent = 'join', enabled }) {
   const normalizedHost = useMemo(() => normalizeHost(host), [host]);
   const clientIdRef = useRef(getOrCreateClientId());
   const socketRef = useRef(null);
@@ -66,12 +66,13 @@ export function useOnlineRoom({ host, roomCode, playerName, enabled }) {
 
     const cid = clientIdRef.current;
     const name = (playerName || '').trim().slice(0, 18);
+    const role = intent === 'host' ? 'host' : 'join';
 
     const sock = new PartySocket({
       host: normalizedHost,
       party: 'main',
       room: roomCode,
-      query: { cid, name },
+      query: { cid, name, intent: role },
     });
     socketRef.current = sock;
 
@@ -123,7 +124,7 @@ export function useOnlineRoom({ host, roomCode, playerName, enabled }) {
       }
       socketRef.current = null;
     };
-  }, [enabled, normalizedHost, roomCode, playerName]);
+  }, [enabled, normalizedHost, roomCode, playerName, intent]);
 
   return {
     clientId: clientIdRef.current,

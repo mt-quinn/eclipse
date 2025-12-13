@@ -29,6 +29,7 @@ function App() {
   const suppressOnlineSendRef = useRef(false);
 
   const [onlineRoomCode, setOnlineRoomCode] = useState(null);
+  const [onlineIntent, setOnlineIntent] = useState('join'); // 'host'|'join'
   const [playerName, setPlayerName] = useState(() => {
     try {
       return localStorage.getItem('eclipse.playerName') || '';
@@ -49,6 +50,7 @@ function App() {
     host: onlineHost,
     roomCode: gameMode === 'online' ? onlineRoomCode : null,
     playerName,
+    intent: gameMode === 'online' ? onlineIntent : 'join',
     enabled: gameMode === 'online' && !!onlineRoomCode,
   });
   const onlineVersionRef = useRef(0);
@@ -68,6 +70,7 @@ function App() {
       const next = payload || {};
       setOnlineRoomCode(next.roomCode);
       setPlayerName(next.name || '');
+      setOnlineIntent(next.intent || 'join');
       setShowStartScreen(false);
       game.resetGame();
       return;

@@ -15,7 +15,7 @@ export default function OnlineModal({
   onlineHost = '',
   envOnlineHost = '',
   onSetOnlineHost,
-  onJoin, // ({ name, roomCode })
+  onJoin, // ({ name, roomCode, intent })
 }) {
   const panelRef = useRef(null);
   const [name, setName] = useState(defaultName);
@@ -79,7 +79,7 @@ export default function OnlineModal({
     } catch {
       // ignore
     }
-    onJoin?.({ name: n, roomCode: normalizedRoom });
+    onJoin?.({ name: n, roomCode: normalizedRoom, intent: 'join' });
   };
 
   const doHost = () => {
@@ -102,7 +102,7 @@ export default function OnlineModal({
     } catch {
       // ignore
     }
-    onJoin?.({ name: n, roomCode: rc });
+    onJoin?.({ name: n, roomCode: rc, intent: 'host' });
   };
 
   return (
