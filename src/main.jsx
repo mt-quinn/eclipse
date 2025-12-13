@@ -4,19 +4,12 @@ import App from './App.jsx'
 import './styles/globals.css'
 import './styles/animations.css'
 
-// Prevent default touch behaviors
+// Prevent pinch/gesture zoom behaviors (but DO NOT block normal single-finger taps,
+// otherwise mobile browsers will not dispatch click events for buttons/controls).
 document.addEventListener('touchstart', (e) => {
   if (e.touches.length > 1) {
     e.preventDefault();
   }
-}, { passive: false });
-
-document.addEventListener('touchmove', (e) => {
-  e.preventDefault();
-}, { passive: false });
-
-document.addEventListener('touchend', (e) => {
-  e.preventDefault();
 }, { passive: false });
 
 document.addEventListener('gesturestart', (e) => {
@@ -30,16 +23,6 @@ document.addEventListener('gesturechange', (e) => {
 document.addEventListener('gestureend', (e) => {
   e.preventDefault();
 });
-
-// Prevent zoom on double tap
-let lastTouchEnd = 0;
-document.addEventListener('touchend', (e) => {
-  const now = Date.now();
-  if (now - lastTouchEnd <= 300) {
-    e.preventDefault();
-  }
-  lastTouchEnd = now;
-}, false);
 
 // Prevent context menu
 document.addEventListener('contextmenu', (e) => {
