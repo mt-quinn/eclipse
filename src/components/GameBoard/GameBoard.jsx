@@ -1234,6 +1234,9 @@ function GameBoard({
       
       if (isNewGroup) {
         lunarGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        // Let interactions pass through the lunar overlay to the underlying slots/stones.
+        // Otherwise the cone path becomes the event target and our delegated handler can't find `data-pos`.
+        lunarGroup.style.pointerEvents = 'none';
         lunarGroupRef.current = lunarGroup;
       } else {
         // Clear existing children if reusing
@@ -1258,6 +1261,7 @@ function GameBoard({
       lunarHalo.setAttribute('d', coneD);
       lunarHalo.setAttribute('fill', 'rgba(120, 190, 255, 0.06)');
       lunarHalo.style.filter = 'blur(10px)';
+      lunarHalo.style.pointerEvents = 'none';
       lunarGroup.appendChild(lunarHalo);
 
       // Glass body: uses lunarGlass filter to refract/blur what is behind.
@@ -1269,6 +1273,7 @@ function GameBoard({
       glass.setAttribute('opacity', '1');
       glass.setAttribute('class', 'lunar-sector');
       glass.style.filter = 'url(#lunarGlass)';
+      glass.style.pointerEvents = 'none';
       lunarGroup.appendChild(glass);
 
       // Inner rim (crisper edge)
@@ -1279,6 +1284,7 @@ function GameBoard({
       rim.setAttribute('stroke-width', '1');
       rim.setAttribute('opacity', '0.75');
       rim.style.filter = 'drop-shadow(0 0 10px rgba(180, 230, 255, 0.22))';
+      rim.style.pointerEvents = 'none';
       lunarGroup.appendChild(rim);
 
       // Bright "caustic" center line to sell the glass direction
