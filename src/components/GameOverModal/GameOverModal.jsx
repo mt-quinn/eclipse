@@ -39,9 +39,19 @@ function GameOverModal({ winner, open, onClose, onPlayAgain, blackLabel = 'Black
     <div className="fixed inset-0 z-40 pointer-events-none">
       <div
         ref={panelRef}
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] max-w-[85vw] glass rounded-2xl border border-white/10 shadow-2xl p-4 pointer-events-auto"
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] max-w-[85vw] glass rounded-2xl border border-white/10 shadow-2xl p-4 pointer-events-auto relative"
       >
         <div className={`w-full h-1.5 rounded-full mb-3 ${isWhite ? 'bg-white/70' : isBlack ? 'bg-eclipse-accent/70' : 'bg-gray-500/60'} shadow-[0_0_18px_rgba(255,255,255,0.12)]`} />
+
+        <button
+          type="button"
+          aria-label="Close"
+          // Positioned below the color bar without taking up layout space.
+          className="absolute right-3 top-[28px] w-9 h-9 flex items-center justify-center rounded-xl bg-black/25 hover:bg-black/35 border border-white/10 text-white/75 hover:text-white transition-all active:scale-95 shadow-lg"
+          onClick={onClose}
+        >
+          <span className="text-lg leading-none font-black">×</span>
+        </button>
 
         <div className={`text-xl font-black mb-2 text-center ${isWhite ? 'text-white' : isBlack ? 'text-eclipse-accent' : 'text-gray-200'}`}>
           {title}
@@ -57,10 +67,6 @@ function GameOverModal({ winner, open, onClose, onPlayAgain, blackLabel = 'Black
           >
             Play Again
           </button>
-        </div>
-
-        <div className="mt-2 text-[11px] text-white/35 text-center select-none">
-          Tap outside to dismiss
         </div>
       </div>
     </div>
