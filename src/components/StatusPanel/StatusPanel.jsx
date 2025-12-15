@@ -5,7 +5,7 @@ import RulesModal from '../RulesModal/RulesModal';
 import EclipseLogo from '../EclipseLogo/EclipseLogo';
 // import './StatusPanel.css'; // Removed
 
-function StatusPanel({ gameState, onReset, onResetScores, aiName, onAiNameChange }) {
+function StatusPanel({ gameState, onReset, onResetScores, aiName, onAiNameChange, blackLabel = 'Black' }) {
   const whiteCharged = getChargedStones(gameState.board, PLAYERS.WHITE).length;
   const blackCharged = getChargedStones(gameState.board, PLAYERS.BLACK).length;
   const [isRulesOpen, setIsRulesOpen] = useState(false);
@@ -211,7 +211,7 @@ function StatusPanel({ gameState, onReset, onResetScores, aiName, onAiNameChange
                 <div ref={blackBlockRef} className={`relative z-10 flex-1 flex flex-col items-center justify-center py-2 transition-colors duration-200 ${!isWhiteTurn ? 'text-eclipse-accent' : 'text-white/40'}`}>
                   <div className="flex flex-col items-center leading-none">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-eclipse-accent">
-                      {showWinTotals ? `Black - ${gameState.scores?.black ?? 0}` : 'Black'}
+                      {showWinTotals ? `${blackLabel} - ${gameState.scores?.black ?? 0}` : blackLabel}
                     </span>
                     <span className="text-[9px] font-semibold uppercase tracking-widest text-eclipse-gold/90 mt-0.5">Charged</span>
                   </div>

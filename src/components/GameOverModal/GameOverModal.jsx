@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-function GameOverModal({ winner, open, onClose, onPlayAgain }) {
+function GameOverModal({ winner, open, onClose, onPlayAgain, blackLabel = 'Black' }) {
   const panelRef = useRef(null);
 
   useEffect(() => {
@@ -26,12 +26,10 @@ function GameOverModal({ winner, open, onClose, onPlayAgain }) {
 
   if (!open) return null;
 
-  const title = winner
-    ? `${winner.charAt(0).toUpperCase() + winner.slice(1)} Wins!`
-    : 'Game Over - Draw';
-
+  const winnerName = winner === 'black' ? blackLabel : winner ? `${winner.charAt(0).toUpperCase() + winner.slice(1)}` : '';
+  const title = winner ? `${winnerName} Wins!` : 'Game Over - Draw';
   const message = winner
-    ? `${winner.charAt(0).toUpperCase() + winner.slice(1)} has caused an Eclipse around one of the rings.`
+    ? `${winnerName} has caused an Eclipse around one of the rings.`
     : 'The game has ended in a draw. No valid moves remain for either player.';
 
   const isWhite = winner === 'white';

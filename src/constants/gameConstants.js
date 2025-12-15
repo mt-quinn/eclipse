@@ -3,9 +3,12 @@ export const BOARD_CONFIG = {
   CENTER_X: 325,
   CENTER_Y: 325,
   RINGS: [
-    { radius: 100, label: 'R1' },
-    { radius: 200, label: 'R2' },
-    { radius: 290, label: 'R3' },
+    // NOTE: these radii are purely visual/layout. With the enlarged slot/stone sizes,
+    // we keep the outer ring far enough in that the outer edge of the outermost slots
+    // just touches the board face circle.
+    { radius: 91, label: 'R1' },
+    { radius: 182, label: 'R2' },
+    { radius: 264, label: 'R3' },
   ],
   SECTORS: 6,
   SECTOR_ANGLES: [0, 60, 120, 180, 240, 300], // Degrees from top (12 o'clock)

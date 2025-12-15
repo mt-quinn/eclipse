@@ -8,6 +8,7 @@ function GameLog({
   showCoordinates: externalShowCoordinates,
   onShowCoordinatesChange,
   onlineInfo = null, // { roomCode, seat, roster, connected, debug }
+  blackLabel = 'Black',
 }) {
   const logRef = useRef(null);
   const [showCoordinates, setShowCoordinates] = useState(externalShowCoordinates || false);
@@ -124,11 +125,11 @@ function GameLog({
           <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent pr-2 select-text" ref={logRef}>
             {gameState.moveHistory.length === 0 && (
               <div className="text-xs text-white/30 italic px-2">
-                Game started. {gameState.currentPlayer === 'white' ? 'White' : 'Black'} plays first.
+                Game started. {gameState.currentPlayer === 'white' ? 'White' : blackLabel} plays first.
               </div>
             )}
             {gameState.moveHistory.map((move, index) => {
-              const playerName = move.player === 'white' ? 'White' : 'Black';
+              const playerName = move.player === 'white' ? 'White' : blackLabel;
               const coord = posToDisplayFormat(move.positions[0]);
 
               let message = '';

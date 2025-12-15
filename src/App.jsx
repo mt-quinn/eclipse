@@ -191,6 +191,8 @@ function App() {
     pendingOnlineSendRef.current = true;
   };
 
+  const blackLabel = gameMode === 'pve' ? ((aiName || 'AI').trim().slice(0, 10) || 'AI') : 'Black';
+
   if (showStartScreen) {
     return (
       <StartScreen
@@ -226,6 +228,7 @@ function App() {
             onResetScores={handleResetScores}
             aiName={aiName}
             onAiNameChange={setAiName}
+            blackLabel={blackLabel}
           />
 
           <div className="relative">
@@ -260,6 +263,7 @@ function App() {
             onCoordinateHighlight={setHighlightedPos}
             showCoordinates={showCoordinates}
             onShowCoordinatesChange={setShowCoordinates}
+            blackLabel={blackLabel}
             onlineInfo={gameMode === 'online' ? {
               roomCode: onlineRoomCode,
                 clientId: online.clientId,
@@ -283,6 +287,7 @@ function App() {
             open={showGameOverModal}
             onClose={handleDismissGameOver}
             onPlayAgain={handlePlayAgain}
+            blackLabel={blackLabel}
           />
         )}
 

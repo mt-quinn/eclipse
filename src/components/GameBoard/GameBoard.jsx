@@ -37,6 +37,13 @@ const THEME = {
   RING_End: '#1e293b',
 };
 
+// Board sizing tweaks
+const SIZE_SCALE = 1.5; // +50% for stones + slots
+const STONE_R = 15 * SIZE_SCALE;
+const SLOT_R = 20 * SIZE_SCALE;
+const SLOT_CUTOUT_R = 22 * SIZE_SCALE;
+const fmt = (n) => String(Math.round(n * 100) / 100); // stable SVG attrs, avoids noisy floats
+
 function GameBoard({
   gameState,
   gameMode,
@@ -68,6 +75,8 @@ function GameBoard({
   const stoneVisualsRef = useRef(new Map()); // key -> visuals
   const highlightLayerRef = useRef(null);
   const hudLayerRef = useRef(null); // coord labels + AI callout (svg overlays)
+  const underSlotsLayerRef = useRef(null); // lunar caustic line lives under slots
+  const lunarCausticGroupRef = useRef(null); // rotates with lunar wedge, but renders under slots
   const [isAnimating, setIsAnimating] = useState(false);
   const [isLegendOpen, setIsLegendOpen] = useState(false);
   const legendButtonRef = useRef(null);
@@ -156,6 +165,7 @@ function GameBoard({
 
       lunarAngleRef.current = current;
       setLunarRotation(lunarGroup, current);
+      if (lunarCausticGroupRef.current) setLunarRotation(lunarCausticGroupRef.current, current);
 
       if (t < 1) {
         lunarRafRef.current = requestAnimationFrame(tick);
@@ -163,12 +173,14 @@ function GameBoard({
         lunarRafRef.current = null;
         lunarAngleRef.current = toDeg;
         setLunarRotation(lunarGroup, toDeg);
+        if (lunarCausticGroupRef.current) setLunarRotation(lunarCausticGroupRef.current, toDeg);
       }
     };
 
     // Ensure we start from the exact prior angle (no snap).
     lunarAngleRef.current = fromDeg;
     setLunarRotation(lunarGroup, fromDeg);
+    if (lunarCausticGroupRef.current) setLunarRotation(lunarCausticGroupRef.current, fromDeg);
     lunarRafRef.current = requestAnimationFrame(tick);
   };
 
@@ -398,12 +410,6 @@ function GameBoard({
 
     const svg = svgRef.current;
     
-    // Preserve lunar group if it exists for smooth animation
-    // Remove it from DOM before clearing, but keep the reference
-    const existingLunarGroup = lunarGroupRef.current;
-    if (existingLunarGroup && existingLunarGroup.parentNode) {
-      existingLunarGroup.parentNode.removeChild(existingLunarGroup);
-    }
     // IMPORTANT (mobile flicker fix):
     // Do NOT clear the entire SVG and do NOT detach/reattach <defs> or the board base.
     // Mobile Safari will flicker <image> content when those nodes are removed or moved.
@@ -780,7 +786,7 @@ function GameBoard({
       const cutout = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       cutout.setAttribute('cx', c.x);
       cutout.setAttribute('cy', c.y);
-      cutout.setAttribute('r', '22');
+      cutout.setAttribute('r', fmt(SLOT_CUTOUT_R));
       cutout.setAttribute('fill', 'black');
       gridCutoutMask.appendChild(cutout);
     });
@@ -854,7 +860,8 @@ function GameBoard({
       moonImage.setAttribute('width', String(BOARD_CONFIG.VIEWBOX_SIZE));
       moonImage.setAttribute('height', String(BOARD_CONFIG.VIEWBOX_SIZE));
       moonImage.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-      moonImage.setAttribute('opacity', '0.75');
+      // ~15% dimmer than before
+      moonImage.setAttribute('opacity', '0.64');
       moonImage.setAttribute('clip-path', 'url(#boardFaceClip)');
       // Set both href and xlink:href for broader SVG compatibility (Safari)
       moonImage.setAttribute('href', moonSrcRef.current);
@@ -939,6 +946,32 @@ function GameBoard({
       svg.appendChild(staticLayer);
     }
 
+    // Under-slots layer: sits above the grid lines but below the slot circles.
+    // Used to render the lunar "caustic" line so it reads on top of the engraved stroke,
+    // while still letting slots/stones sit above it.
+    let underSlotsLayer = underSlotsLayerRef.current;
+    if (!underSlotsLayer) {
+      underSlotsLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      underSlotsLayer.setAttribute('data-layer', 'under-slots');
+      underSlotsLayerRef.current = underSlotsLayer;
+    }
+    // Keep inside staticLayer (grid + under-slots + slots), not as a sibling layer.
+    if (underSlotsLayer.parentNode !== staticLayer) {
+      staticLayer.appendChild(underSlotsLayer);
+    }
+
+    // Caustic group: contains the glowing line(s) and is rotated with the lunar wedge.
+    // Keeping it as a stable node avoids flicker and ensures we can animate it.
+    let lunarCausticGroup = lunarCausticGroupRef.current;
+    if (!lunarCausticGroup) {
+      lunarCausticGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      lunarCausticGroup.setAttribute('data-layer', 'lunar-caustic');
+      lunarCausticGroupRef.current = lunarCausticGroup;
+      underSlotsLayer.appendChild(lunarCausticGroup);
+    } else if (lunarCausticGroup.parentNode !== underSlotsLayer) {
+      underSlotsLayer.appendChild(lunarCausticGroup);
+    }
+
     // Ensure a persistent dynamic layer (stones + connections + overlays) so we can update in-place.
     let dynamicLayer = dynamicLayerRef.current;
     if (!dynamicLayer) {
@@ -996,6 +1029,7 @@ function GameBoard({
     while (connectionLayer.firstChild) connectionLayer.removeChild(connectionLayer.firstChild);
     while (highlightLayer.firstChild) highlightLayer.removeChild(highlightLayer.firstChild);
     while (hudLayer.firstChild) hudLayer.removeChild(hudLayer.firstChild);
+    while (lunarCausticGroup.firstChild) lunarCausticGroup.removeChild(lunarCausticGroup.firstChild);
 
     // Grid group (rings + sector lines) is static; only build once.
     let gridGroup = gridGroupRef.current;
@@ -1006,6 +1040,10 @@ function GameBoard({
       gridGroupRef.current = gridGroup;
       staticLayer.appendChild(gridGroup);
     }
+
+    const outerRingRadius = BOARD_CONFIG.RINGS[BOARD_CONFIG.RINGS.length - 1]?.radius ?? 290;
+    // Board face radius (matches the clipPath + boardMoon circle). Lunar overlay should extend to this edge.
+    const boardFaceRadius = 294;
 
     // Coordinate label group (kept on top of board features for legibility)
     const coordGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -1021,8 +1059,9 @@ function GameBoard({
         groove.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
         groove.setAttribute('r', ring.radius);
         groove.setAttribute('fill', 'none');
-        groove.setAttribute('stroke', 'rgba(0,0,0,0.85)');
-        groove.setAttribute('stroke-width', '6');
+        // Slightly bluer groove so the "top" spoke doesn't read as pure black on mobile.
+        groove.setAttribute('stroke', 'rgba(18, 26, 58, 0.92)');
+        groove.setAttribute('stroke-width', '5.5');
         groove.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
         gridGroup.appendChild(groove);
 
@@ -1079,8 +1118,8 @@ function GameBoard({
     // Draw sectors with physical styling (engraved/beveled spokes)
     BOARD_CONFIG.SECTOR_ANGLES.forEach((angle, sectorIndex) => {
       const angleRad = (angle - 90) * (Math.PI / 180);
-      const x2 = BOARD_CONFIG.CENTER_X + 290 * Math.cos(angleRad);
-      const y2 = BOARD_CONFIG.CENTER_Y + 290 * Math.sin(angleRad);
+      const x2 = BOARD_CONFIG.CENTER_X + outerRingRadius * Math.cos(angleRad);
+      const y2 = BOARD_CONFIG.CENTER_Y + outerRingRadius * Math.sin(angleRad);
 
       if (isNewGrid) {
         // Base groove (dark, thick)
@@ -1089,10 +1128,12 @@ function GameBoard({
         grooveLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
         grooveLine.setAttribute('x2', x2);
         grooveLine.setAttribute('y2', y2);
-        grooveLine.setAttribute('stroke', 'rgba(0,0,0,0.85)');
-        grooveLine.setAttribute('stroke-width', '6');
+        // Groove under-stroke (PERF/visual): keep it blue-toned and a bit softer so the vertical spoke
+        // reads the same as other spokes (some mobile GPUs anti-alias axis-aligned strokes darker).
+        grooveLine.setAttribute('stroke', 'rgba(34, 52, 92, 0.78)');
+        grooveLine.setAttribute('stroke-width', '5.2');
         grooveLine.setAttribute('stroke-linecap', 'round');
-        grooveLine.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
+        grooveLine.style.filter = 'drop-shadow(0 1px 1px rgba(0,0,0,0.45))';
         gridGroup.appendChild(grooveLine);
 
         // Bevel mid stroke (solid, fully opaque)
@@ -1102,7 +1143,7 @@ function GameBoard({
         bevelLine.setAttribute('x2', x2);
         bevelLine.setAttribute('y2', y2);
         bevelLine.setAttribute('stroke', 'rgb(90, 110, 150)');
-        bevelLine.setAttribute('stroke-width', '3');
+        bevelLine.setAttribute('stroke-width', '3.6');
         bevelLine.setAttribute('stroke-linecap', 'round');
         bevelLine.style.filter = 'url(#lineBevel)';
         gridGroup.appendChild(bevelLine);
@@ -1123,9 +1164,9 @@ function GameBoard({
       // Sector coordinate label (S1-S6) - show if toggle is on OR if hovering over coordinate
       if (showCoordinates || highlightedPos) {
         // These labels refer to the spoke lines, so keep them near the line angle.
-        // Put them between holes (between R2=200 and R3=290) and offset slightly
+        // Put them between holes (between the middle and outer rings) and offset slightly
         // perpendicular so they aren't sitting directly on the engraved line.
-        const labelR = 248;
+        const labelR = (BOARD_CONFIG.RINGS[1]?.radius ?? 182) + ((BOARD_CONFIG.RINGS[2]?.radius ?? 264) - (BOARD_CONFIG.RINGS[1]?.radius ?? 182)) * 0.6;
         const off = 16;
         const perpX = -Math.sin(angleRad);
         const perpY = Math.cos(angleRad);
@@ -1153,24 +1194,36 @@ function GameBoard({
     // Draw lunar phase with enhanced visuals
     // Draw lunar phase with enhanced visuals and smooth animation
     if (gameState.lunarPhase !== null) {
-      // Calculate geometry for the "base" position (Phase 0, pointing up at 0 degrees)
-      // Note: We use 0 degrees as the center, so -30 to +30 for the cone
-      const startAngle = -BOARD_CONFIG.LUNAR_CONE_WIDTH / 2; // -30
-      const endAngle = BOARD_CONFIG.LUNAR_CONE_WIDTH / 2;   // +30
+      // Cone width: expand until the two edge rays from board center are tangent to the
+      // nearest slot circle on the innermost ring.
+      //
+      // For a circle with radius r whose center is distance d from the apex (board center),
+      // the tangency half-angle is asin(r / d).
+      const targetSlotPos = [0, 0]; // innermost ring, top sector
+      const targetSlot = positionToCoords(targetSlotPos);
+      const dx = targetSlot.x - BOARD_CONFIG.CENTER_X;
+      const dy = targetSlot.y - BOARD_CONFIG.CENTER_Y;
+      const d = Math.hypot(dx, dy);
+      const safe = d > 0 ? Math.min(0.999, SLOT_R / d) : 0;
+      const halfAngleDeg = (Math.asin(safe) * 180) / Math.PI;
+      // Align the cone to point at that slot (angle is measured from top/12 o'clock in our board coords)
+      const centerAngleDeg = ((Math.atan2(dy, dx) * 180) / Math.PI + 90 + 360) % 360;
+      const startAngle = centerAngleDeg - halfAngleDeg;
+      const endAngle = centerAngleDeg + halfAngleDeg;
 
       // Convert to radians (subtracting 90 to align 0 degrees with 12 o'clock)
       const startRad = (startAngle - 90) * (Math.PI / 180);
       const endRad = (endAngle - 90) * (Math.PI / 180);
 
-      const startX = BOARD_CONFIG.CENTER_X + 290 * Math.cos(startRad);
-      const startY = BOARD_CONFIG.CENTER_Y + 290 * Math.sin(startRad);
-      const endX = BOARD_CONFIG.CENTER_X + 290 * Math.cos(endRad);
-      const endY = BOARD_CONFIG.CENTER_Y + 290 * Math.sin(endRad);
+      const startX = BOARD_CONFIG.CENTER_X + boardFaceRadius * Math.cos(startRad);
+      const startY = BOARD_CONFIG.CENTER_Y + boardFaceRadius * Math.sin(startRad);
+      const endX = BOARD_CONFIG.CENTER_X + boardFaceRadius * Math.cos(endRad);
+      const endY = BOARD_CONFIG.CENTER_Y + boardFaceRadius * Math.sin(endRad);
 
       // Center line ending point (at 0 degrees / 12 o'clock)
       const centerRad = (0 - 90) * (Math.PI / 180);
-      const lineX = BOARD_CONFIG.CENTER_X + 290 * Math.cos(centerRad); // 290 matches board radius
-      const lineY = BOARD_CONFIG.CENTER_Y + 290 * Math.sin(centerRad);
+      const lineX = BOARD_CONFIG.CENTER_X + boardFaceRadius * Math.cos(centerRad);
+      const lineY = BOARD_CONFIG.CENTER_Y + boardFaceRadius * Math.sin(centerRad);
 
       const currentPhase = gameState.lunarPhase;
       const prevPhase = previousPhaseRef.current;
@@ -1196,8 +1249,9 @@ function GameBoard({
 
       // Apply current angle immediately (important if we're mid-animation and the board re-renders).
       setLunarRotation(lunarGroup, lunarAngleRef.current);
+      if (lunarCausticGroupRef.current) setLunarRotation(lunarCausticGroupRef.current, lunarAngleRef.current);
 
-      const coneD = `M ${BOARD_CONFIG.CENTER_X},${BOARD_CONFIG.CENTER_Y} L ${startX},${startY} A 290,290 0 0,1 ${endX},${endY} Z`;
+      const coneD = `M ${BOARD_CONFIG.CENTER_X},${BOARD_CONFIG.CENTER_Y} L ${startX},${startY} A ${boardFaceRadius},${boardFaceRadius} 0 0,1 ${endX},${endY} Z`;
 
       // Soft ambient halo (very subtle, behind the glass)
       const lunarHalo = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -1237,7 +1291,8 @@ function GameBoard({
       caustic.setAttribute('stroke-width', '2.25');
       caustic.setAttribute('stroke-linecap', 'round');
       caustic.style.filter = 'drop-shadow(0 0 10px rgba(160, 220, 255, 0.55)) drop-shadow(0 0 22px rgba(120, 190, 255, 0.30))';
-      lunarGroup.appendChild(caustic);
+      caustic.style.pointerEvents = 'none';
+      lunarCausticGroupRef.current?.appendChild(caustic);
 
       // Secondary subtle line for depth
       const causticSoft = document.createElementNS('http://www.w3.org/2000/svg', 'line');
@@ -1249,7 +1304,8 @@ function GameBoard({
       causticSoft.setAttribute('stroke-width', '8');
       causticSoft.setAttribute('stroke-linecap', 'round');
       causticSoft.style.filter = 'blur(6px)';
-      lunarGroup.appendChild(causticSoft);
+      causticSoft.style.pointerEvents = 'none';
+      lunarCausticGroupRef.current?.appendChild(causticSoft);
 
       // Only append if not already in the SVG
       if (!lunarGroup.parentNode) {
@@ -1267,16 +1323,26 @@ function GameBoard({
 
       previousPhaseRef.current = currentPhase;
     } else {
-      // If lunar phase is null, remove the group if it exists
-      if (lunarGroupRef.current && lunarGroupRef.current.parentNode) {
+      // If lunar phase is null, reset lunar visuals and animation state completely.
+      // IMPORTANT: this must run even if the lunar group was temporarily detached earlier in the render,
+      // otherwise we carry angle/phase into the next game and the first re-appearance "spins wildly".
+      if (lunarGroupRef.current?.parentNode) {
         lunarGroupRef.current.parentNode.removeChild(lunarGroupRef.current);
-        lunarGroupRef.current = null;
-        previousPhaseRef.current = null;
-        lunarAngleRef.current = null;
-        if (lunarRafRef.current !== null) {
-          cancelAnimationFrame(lunarRafRef.current);
-          lunarRafRef.current = null;
+      }
+      lunarGroupRef.current = null;
+      previousPhaseRef.current = null;
+      lunarAngleRef.current = null;
+      if (lunarRafRef.current !== null) {
+        cancelAnimationFrame(lunarRafRef.current);
+        lunarRafRef.current = null;
+      }
+      // Also clear caustic lines when the lunar overlay is inactive.
+      if (lunarCausticGroupRef.current) {
+        while (lunarCausticGroupRef.current.firstChild) {
+          lunarCausticGroupRef.current.removeChild(lunarCausticGroupRef.current.firstChild);
         }
+        // Reset transform so the next appearance starts clean.
+        lunarCausticGroupRef.current.removeAttribute('transform');
       }
     }
 
@@ -1361,6 +1427,18 @@ function GameBoard({
       staticLayer.appendChild(slotLayer);
     }
 
+    // Ensure ordering within static layer: grid -> under-slots (caustic) -> slots
+    if (underSlotsLayer.parentNode !== staticLayer) {
+      staticLayer.appendChild(underSlotsLayer);
+    }
+    if (slotLayer.parentNode === staticLayer) {
+      try {
+        staticLayer.insertBefore(underSlotsLayer, slotLayer);
+      } catch {
+        // ignore
+      }
+    }
+
     if (slotVisualsRef.current.size === 0) {
       getAllPositions().forEach((pos) => {
       const coords = positionToCoords(pos);
@@ -1369,7 +1447,7 @@ function GameBoard({
         const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         shadow.setAttribute('cx', coords.x);
         shadow.setAttribute('cy', coords.y);
-        shadow.setAttribute('r', '21');
+        shadow.setAttribute('r', fmt(SLOT_R + 1));
         shadow.setAttribute('fill', 'rgba(0, 0, 0, 0.35)');
         shadow.style.filter = 'blur(2px)';
         shadow.style.pointerEvents = 'none';
@@ -1378,10 +1456,10 @@ function GameBoard({
         const slot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         slot.setAttribute('cx', coords.x);
         slot.setAttribute('cy', coords.y);
-        slot.setAttribute('r', '20');
+        slot.setAttribute('r', fmt(SLOT_R));
         slot.setAttribute('fill', 'url(#slotGradient)');
         slot.setAttribute('stroke', 'rgba(255, 255, 255, 0.14)');
-        slot.setAttribute('stroke-width', '1.5');
+        slot.setAttribute('stroke-width', fmt(1.5 * SIZE_SCALE));
         slot.setAttribute('class', 'node');
         slot.setAttribute('data-pos', `${pos[0]},${pos[1]}`);
         slot.style.cursor = 'pointer';
@@ -1390,10 +1468,10 @@ function GameBoard({
         const highlight = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         highlight.setAttribute('cx', coords.x);
         highlight.setAttribute('cy', coords.y);
-        highlight.setAttribute('r', '18.5');
+        highlight.setAttribute('r', fmt(SLOT_R - 1.5));
         highlight.setAttribute('fill', 'none');
         highlight.setAttribute('stroke', 'rgba(255, 255, 255, 0.10)');
-        highlight.setAttribute('stroke-width', '1');
+        highlight.setAttribute('stroke-width', fmt(1 * SIZE_SCALE));
         highlight.style.filter = 'drop-shadow(-1px -2px 3px rgba(255,255,255,0.10))';
         highlight.style.pointerEvents = 'none';
         slotLayer.appendChild(highlight);
@@ -1401,7 +1479,7 @@ function GameBoard({
         const depth = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         depth.setAttribute('cx', coords.x);
         depth.setAttribute('cy', coords.y);
-        depth.setAttribute('r', '15.5');
+        depth.setAttribute('r', fmt(SLOT_R - 4.5));
         depth.setAttribute('fill', 'rgba(0, 0, 0, 0.55)');
         depth.style.pointerEvents = 'none';
         slotLayer.appendChild(depth);
@@ -1409,8 +1487,8 @@ function GameBoard({
         const seal = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         seal.setAttribute('cx', coords.x);
         seal.setAttribute('cy', coords.y);
-        seal.setAttribute('r', '20');
-        seal.setAttribute('stroke-width', '1.5');
+        seal.setAttribute('r', fmt(SLOT_R));
+        seal.setAttribute('stroke-width', fmt(1.5 * SIZE_SCALE));
         seal.style.pointerEvents = 'none';
         seal.style.display = 'none';
         slotLayer.appendChild(seal);
@@ -1418,7 +1496,7 @@ function GameBoard({
         const hatch = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         hatch.setAttribute('cx', coords.x);
         hatch.setAttribute('cy', coords.y);
-        hatch.setAttribute('r', '20');
+        hatch.setAttribute('r', fmt(SLOT_R));
         hatch.setAttribute('fill', 'url(#lockHatch)');
         hatch.style.pointerEvents = 'none';
         hatch.style.display = 'none';
@@ -1429,7 +1507,7 @@ function GameBoard({
         glyph.setAttribute('y', coords.y + 1);
         glyph.setAttribute('text-anchor', 'middle');
         glyph.setAttribute('dominant-baseline', 'central');
-        glyph.setAttribute('font-size', '13');
+        glyph.setAttribute('font-size', fmt(13 * SIZE_SCALE));
         glyph.setAttribute('fill', 'rgba(255,255,255,0.85)');
         glyph.style.pointerEvents = 'none';
         glyph.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))';
@@ -1453,8 +1531,8 @@ function GameBoard({
         const stoneShadow = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
         stoneShadow.setAttribute('cx', coords.x + 1.5);
         stoneShadow.setAttribute('cy', coords.y + 8);
-        stoneShadow.setAttribute('rx', '16');
-        stoneShadow.setAttribute('ry', '10.5');
+        stoneShadow.setAttribute('rx', fmt(16 * SIZE_SCALE));
+        stoneShadow.setAttribute('ry', fmt(10.5 * SIZE_SCALE));
         stoneShadow.setAttribute('fill', 'rgba(0, 0, 0, 0.42)');
         stoneShadow.style.filter = 'blur(6px)';
         stoneShadow.style.pointerEvents = 'none';
@@ -1463,8 +1541,8 @@ function GameBoard({
         const stoneCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         stoneCircle.setAttribute('cx', coords.x);
         stoneCircle.setAttribute('cy', coords.y);
-        stoneCircle.setAttribute('r', '15');
-        stoneCircle.setAttribute('stroke-width', '2');
+        stoneCircle.setAttribute('r', fmt(STONE_R));
+        stoneCircle.setAttribute('stroke-width', fmt(2 * SIZE_SCALE));
         stoneCircle.setAttribute('class', 'stone');
         stoneCircle.setAttribute('data-pos', `${pos[0]},${pos[1]}`);
         stoneCircle.style.filter = 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45))';
@@ -1473,7 +1551,7 @@ function GameBoard({
         const texture = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         texture.setAttribute('cx', coords.x);
         texture.setAttribute('cy', coords.y);
-        texture.setAttribute('r', '15');
+        texture.setAttribute('r', fmt(STONE_R));
         texture.style.pointerEvents = 'none';
         texture.style.mixBlendMode = 'overlay';
         g.appendChild(texture);
@@ -1481,8 +1559,8 @@ function GameBoard({
         const sheen = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
         sheen.setAttribute('cx', coords.x - 3);
         sheen.setAttribute('cy', coords.y - 5);
-        sheen.setAttribute('rx', '10.5');
-        sheen.setAttribute('ry', '7');
+        sheen.setAttribute('rx', fmt(10.5 * SIZE_SCALE));
+        sheen.setAttribute('ry', fmt(7 * SIZE_SCALE));
         sheen.style.filter = 'blur(2px)';
         sheen.style.pointerEvents = 'none';
         g.appendChild(sheen);
@@ -1490,9 +1568,9 @@ function GameBoard({
         const rim = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         rim.setAttribute('cx', coords.x);
         rim.setAttribute('cy', coords.y);
-        rim.setAttribute('r', '15');
+        rim.setAttribute('r', fmt(STONE_R));
         rim.setAttribute('fill', 'none');
-        rim.setAttribute('stroke-width', '1');
+        rim.setAttribute('stroke-width', fmt(1 * SIZE_SCALE));
         rim.style.filter = 'drop-shadow(-1px -2px 4px rgba(255,255,255,0.10))';
         rim.style.pointerEvents = 'none';
         g.appendChild(rim);
@@ -1500,9 +1578,9 @@ function GameBoard({
         const clamp = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         clamp.setAttribute('cx', coords.x);
         clamp.setAttribute('cy', coords.y);
-        clamp.setAttribute('r', '19.5');
+        clamp.setAttribute('r', fmt(19.5 * SIZE_SCALE));
         clamp.setAttribute('fill', 'none');
-        clamp.setAttribute('stroke-width', '2.5');
+        clamp.setAttribute('stroke-width', fmt(2.5 * SIZE_SCALE));
         clamp.setAttribute('class', 'indicator-lock-clamp');
         clamp.style.pointerEvents = 'none';
         clamp.style.display = 'none';
@@ -1513,7 +1591,7 @@ function GameBoard({
         lockGlyph.setAttribute('y', coords.y + 1);
         lockGlyph.setAttribute('text-anchor', 'middle');
         lockGlyph.setAttribute('dominant-baseline', 'central');
-        lockGlyph.setAttribute('font-size', '14');
+        lockGlyph.setAttribute('font-size', fmt(14 * SIZE_SCALE));
         lockGlyph.textContent = '🔒';
         lockGlyph.style.pointerEvents = 'none';
         lockGlyph.style.opacity = '1';
@@ -1525,7 +1603,7 @@ function GameBoard({
         const chargedHalo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         chargedHalo.setAttribute('cx', coords.x);
         chargedHalo.setAttribute('cy', coords.y);
-        chargedHalo.setAttribute('r', '18');
+        chargedHalo.setAttribute('r', fmt(18 * SIZE_SCALE));
         chargedHalo.setAttribute('fill', 'none');
         chargedHalo.setAttribute('class', 'indicator-charged-halo');
         chargedHalo.style.pointerEvents = 'none';
@@ -1535,7 +1613,7 @@ function GameBoard({
         const capturableReticle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         capturableReticle.setAttribute('cx', coords.x);
         capturableReticle.setAttribute('cy', coords.y);
-        capturableReticle.setAttribute('r', '23');
+        capturableReticle.setAttribute('r', fmt(23 * SIZE_SCALE));
         capturableReticle.setAttribute('fill', 'none');
         capturableReticle.setAttribute('class', 'indicator-capturable-reticle');
         capturableReticle.style.pointerEvents = 'none';
@@ -1545,8 +1623,8 @@ function GameBoard({
         const capturableTicks = [];
         [0, 90, 180, 270].forEach((deg) => {
           const rad = (deg * Math.PI) / 180;
-          const r1 = 19.5;
-          const r2 = 25.8;
+          const r1 = 19.5 * SIZE_SCALE;
+          const r2 = 25.8 * SIZE_SCALE;
           const x1 = coords.x + Math.cos(rad) * r1;
           const y1 = coords.y + Math.sin(rad) * r1;
           const x2 = coords.x + Math.cos(rad) * r2;
@@ -1709,13 +1787,13 @@ function GameBoard({
     // Hover arrow (arrow-only)
     if (highlightedPos && Array.isArray(highlightedPos) && highlightedPos.length === 2) {
       const coords = positionToCoords(highlightedPos);
-      const arrowY = coords.y - 50;
+      const arrowY = coords.y - (STONE_R + 35);
       const arrowX = coords.x;
       const arrowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       arrowLine.setAttribute('x1', arrowX);
       arrowLine.setAttribute('y1', arrowY);
       arrowLine.setAttribute('x2', arrowX);
-      arrowLine.setAttribute('y2', coords.y - 20);
+      arrowLine.setAttribute('y2', coords.y - (STONE_R + 5));
       arrowLine.setAttribute('stroke', COLORS.HIGHLIGHT);
       arrowLine.setAttribute('stroke-width', '3');
       arrowLine.setAttribute('marker-end', 'url(#arrowhead)');
@@ -1729,13 +1807,13 @@ function GameBoard({
     if (aiCallout?.pos && Array.isArray(aiCallout.pos) && aiCallout.pos.length === 2) {
       const c = positionToCoords(aiCallout.pos);
 
-      const arrowY = c.y - 50;
+      const arrowY = c.y - (STONE_R + 35);
       const arrowX = c.x;
       const arrowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       arrowLine.setAttribute('x1', arrowX);
       arrowLine.setAttribute('y1', arrowY);
       arrowLine.setAttribute('x2', arrowX);
-      arrowLine.setAttribute('y2', c.y - 20);
+      arrowLine.setAttribute('y2', c.y - (STONE_R + 5));
       arrowLine.setAttribute('stroke', COLORS.HIGHLIGHT);
       arrowLine.setAttribute('stroke-width', '3');
       arrowLine.setAttribute('marker-end', 'url(#arrowhead)');
@@ -1750,9 +1828,9 @@ function GameBoard({
       // Avoid clipping at the SVG edges by flipping above the stone when needed.
       const lineGap = 18;
       const padding = 14;
-      const belowY = c.y + 34;
+      const belowY = c.y + (STONE_R + 19);
       const belowBottom = belowY + lineGap; // second line baseline
-      const aboveY = c.y - 42; // puts both lines above the stone while staying below the arrow
+      const aboveY = c.y - (STONE_R + 27); // puts both lines above the stone while staying below the arrow
       const aboveTop = aboveY - padding;
       let subtitleY = belowY;
       if (belowBottom > BOARD_CONFIG.VIEWBOX_SIZE - padding && aboveTop > 0) {
