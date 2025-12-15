@@ -58,6 +58,16 @@ function GameBoard({
   const previousPhaseRef = useRef(null);
   const lunarAngleRef = useRef(null); // current visual angle in degrees (can exceed 360)
   const lunarRafRef = useRef(null);
+  const staticLayerRef = useRef(null);
+  const gridGroupRef = useRef(null);
+  const slotLayerRef = useRef(null);
+  const slotVisualsRef = useRef(new Map()); // key -> { shadow, slot, highlight, depth, seal, hatch, glyph }
+  const dynamicLayerRef = useRef(null);
+  const connectionLayerRef = useRef(null);
+  const stoneLayerRef = useRef(null);
+  const stoneVisualsRef = useRef(new Map()); // key -> visuals
+  const highlightLayerRef = useRef(null);
+  const hudLayerRef = useRef(null); // coord labels + AI callout (svg overlays)
   const [isAnimating, setIsAnimating] = useState(false);
   const [isLegendOpen, setIsLegendOpen] = useState(false);
   const legendButtonRef = useRef(null);
@@ -65,6 +75,16 @@ function GameBoard({
   const aiCalloutTimerRef = useRef(null);
   const previousMoveCountRef = useRef(0);
   const { makeAIMove } = useAI(gameState, gameMode, aiDifficulty, placeStone, captureStone, processTurn);
+
+  const nodeClickRef = useRef(null);
+  const stoneClickRef = useRef(null);
+
+  const parsePosAttr = (value) => {
+    if (!value || typeof value !== 'string') return null;
+    const [a, b] = value.split(',').map((v) => Number(v));
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    return [a, b];
+  };
 
   // Handle AI turns (including initial setup)
   useEffect(() => {
@@ -151,6 +171,226 @@ function GameBoard({
     setLunarRotation(lunarGroup, fromDeg);
     lunarRafRef.current = requestAnimationFrame(tick);
   };
+
+  const createLockedAnimation = (x, y, message = 'LOCKED!') => {
+    if (!svgRef.current) return;
+    const svg = svgRef.current;
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', x);
+    text.setAttribute('y', y - 26);
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'middle');
+    text.setAttribute('fill', 'rgba(255, 90, 110, 0.95)');
+    text.setAttribute('font-size', '14');
+    text.setAttribute('font-weight', '900');
+    text.setAttribute('font-family', 'var(--font-family)');
+    text.textContent = message;
+    text.classList.add('locked-text');
+    text.style.pointerEvents = 'none';
+    text.style.filter = 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8))';
+    svg.appendChild(text);
+
+    setTimeout(() => {
+      if (svg.contains(text)) svg.removeChild(text);
+    }, 900);
+  };
+
+  const createCaptureAnimation = (x, y) => {
+    if (!svgRef.current) return;
+
+    const svg = svgRef.current;
+
+    // Flash circle with enhanced effect
+    const flash = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    flash.setAttribute('cx', x);
+    flash.setAttribute('cy', y);
+    flash.setAttribute('r', '15');
+    flash.setAttribute('fill', 'none');
+    flash.setAttribute('stroke', COLORS.HIGHLIGHT);
+    flash.setAttribute('stroke-width', '6');
+    flash.setAttribute('opacity', '0.9');
+    flash.classList.add('capture-flash');
+    flash.style.filter = 'drop-shadow(0 0 10px ' + COLORS.HIGHLIGHT + ')';
+    svg.appendChild(flash);
+
+    // "Captured!" text
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', x);
+    text.setAttribute('y', y);
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'middle');
+    text.setAttribute('fill', 'white');
+    text.setAttribute('font-size', '22');
+    text.setAttribute('font-weight', 'bold');
+    text.setAttribute('font-family', 'var(--font-family)');
+    text.textContent = 'Captured!';
+    text.classList.add('capture-text');
+    text.style.filter = 'drop-shadow(0 0 8px rgba(0, 0, 0, 0.9))';
+    svg.appendChild(text);
+
+    setTimeout(() => {
+      if (svg.contains(flash)) svg.removeChild(flash);
+      if (svg.contains(text)) svg.removeChild(text);
+    }, 1000);
+  };
+
+  const handleNodeClick = (pos) => {
+    if (gameState.gameOver || isAnimating) return;
+    if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
+    if (gameMode === 'online' && onlineSeat === 'full') {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'FULL');
+      return;
+    }
+    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'CONNECT');
+      return;
+    }
+    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'WAIT');
+      return;
+    }
+
+    // Locked feedback for the current player
+    const key = posToKey(pos);
+    const lockedForCurrent =
+      (gameState.currentPlayer === PLAYERS.WHITE && gameState.lockedSpaces.white?.has(key)) ||
+      (gameState.currentPlayer === PLAYERS.BLACK && gameState.lockedSpaces.black?.has(key));
+    if (lockedForCurrent) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y);
+      return;
+    }
+
+    let isValid = false;
+    if (gameState.initialSetup) {
+      isValid = true; // Any empty space in initial setup
+    } else {
+      const validMoves = getValidMoves(gameState.currentPlayer);
+      isValid = validMoves.some(move => move.pos[0] === pos[0] && move.pos[1] === pos[1] && move.type === 'place');
+    }
+
+    if (!isValid) return;
+
+    setIsAnimating(true);
+    const result = placeStone(gameState.currentPlayer, pos);
+
+    if (result.success) {
+      setTimeout(() => {
+        processTurn();
+        setIsAnimating(false);
+      }, 300);
+    } else {
+      setIsAnimating(false);
+    }
+  };
+
+  const handleStoneClick = (pos) => {
+    if (gameState.gameOver || isAnimating) return;
+    if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
+    if (gameMode === 'online' && onlineSeat === 'full') {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'FULL');
+      return;
+    }
+    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'CONNECT');
+      return;
+    }
+    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
+      const coords = positionToCoords(pos);
+      createLockedAnimation(coords.x, coords.y, 'WAIT');
+      return;
+    }
+
+    const key = posToKey(pos);
+    const stone = gameState.board[key];
+
+    if (!stone || stone.player === gameState.currentPlayer) return;
+
+    const chargedStones = getChargedStones(gameState.board, gameState.currentPlayer);
+    if (chargedStones.length < GAME_RULES.CHARGED_STONES_FOR_CAPTURE) return;
+
+    // Check adjacency
+    const adjacentPositions = getAdjacentPositions(pos);
+    let isAdjacent = false;
+    for (const adjPos of adjacentPositions) {
+      const adjKey = posToKey(adjPos);
+      if (gameState.board[adjKey]?.player === gameState.currentPlayer) {
+        isAdjacent = true;
+        break;
+      }
+    }
+
+    if (!isAdjacent) return;
+
+    setIsAnimating(true);
+    const success = captureStone(gameState.currentPlayer, pos);
+
+    if (success) {
+      // Create capture animation
+      const coords = positionToCoords(pos);
+      createCaptureAnimation(coords.x, coords.y);
+
+      setTimeout(() => {
+        processTurn();
+        setIsAnimating(false);
+      }, 800);
+    } else {
+      setIsAnimating(false);
+    }
+  };
+
+  // Attach one pointer handler for the whole SVG (instead of per-node listeners).
+  // This reduces listener churn and memory pressure on mobile.
+  useEffect(() => {
+    nodeClickRef.current = handleNodeClick;
+    stoneClickRef.current = handleStoneClick;
+  });
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return undefined;
+
+    const onPointerDown = (e) => {
+      // Only react to primary pointer
+      if (e.isPrimary === false) return;
+      const target = e.target;
+      if (!(target instanceof Element)) return;
+
+      let el = target;
+      while (el && el !== svg) {
+        const posAttr = el.getAttribute?.('data-pos');
+        if (posAttr) {
+          const pos = parsePosAttr(posAttr);
+          if (!pos) return;
+          // Prevent iOS tap delay / accidental scroll.
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+
+          if (el.classList.contains('stone')) {
+            stoneClickRef.current?.(pos);
+          } else if (el.classList.contains('node')) {
+            nodeClickRef.current?.(pos);
+          }
+          return;
+        }
+        el = el.parentNode;
+      }
+    };
+
+    svg.addEventListener('pointerdown', onPointerDown, { passive: false });
+    return () => {
+      try {
+        svg.removeEventListener('pointerdown', onPointerDown);
+      } catch {
+        // ignore
+      }
+    };
+  }, []); // attach once
 
   // Render board
   useEffect(() => {
@@ -569,15 +809,15 @@ function GameBoard({
       boardBase.appendChild(boardShadow);
 
       // Outer glow circle (accent halo)
-      const outerGlow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      outerGlow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      outerGlow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+    const outerGlow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    outerGlow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+    outerGlow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
       outerGlow.setAttribute('r', '305');
-      outerGlow.setAttribute('fill', 'none');
-      outerGlow.setAttribute('stroke', THEME.ACCENT);
-      outerGlow.setAttribute('stroke-width', '2');
+    outerGlow.setAttribute('fill', 'none');
+    outerGlow.setAttribute('stroke', THEME.ACCENT);
+    outerGlow.setAttribute('stroke-width', '2');
       outerGlow.setAttribute('opacity', '0.12');
-      outerGlow.style.filter = 'blur(10px)';
+    outerGlow.style.filter = 'blur(10px)';
       boardBase.appendChild(outerGlow);
 
       // Board rim/base (gives the board a physical edge)
@@ -592,15 +832,15 @@ function GameBoard({
       boardBase.appendChild(rimBase);
 
       // Main board face (moon)
-      const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       bg.setAttribute('id', 'boardMoon');
-      bg.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      bg.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+    bg.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+    bg.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
       bg.setAttribute('r', '294');
       // Base fill as a fallback under the moon image.
-      bg.setAttribute('fill', 'url(#boardGradient)');
+    bg.setAttribute('fill', 'url(#boardGradient)');
       bg.setAttribute('stroke', 'rgba(255, 255, 255, 0.06)');
-      bg.setAttribute('stroke-width', '1');
+    bg.setAttribute('stroke-width', '1');
       boardBase.appendChild(bg);
 
       // Moon image (single node, clipped, created once). This is the key to eliminating mobile flicker.
@@ -669,15 +909,15 @@ function GameBoard({
       vignette.style.pointerEvents = 'none';
       boardBase.appendChild(vignette);
 
-      // Inner shadow ring
-      const innerShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      innerShadow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      innerShadow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-      innerShadow.setAttribute('r', '295');
-      innerShadow.setAttribute('fill', 'none');
-      innerShadow.setAttribute('stroke', 'rgba(0, 0, 0, 0.4)');
-      innerShadow.setAttribute('stroke-width', '2');
-      innerShadow.setAttribute('opacity', '0.6');
+    // Inner shadow ring
+    const innerShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    innerShadow.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+    innerShadow.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+    innerShadow.setAttribute('r', '295');
+    innerShadow.setAttribute('fill', 'none');
+    innerShadow.setAttribute('stroke', 'rgba(0, 0, 0, 0.4)');
+    innerShadow.setAttribute('stroke-width', '2');
+    innerShadow.setAttribute('opacity', '0.6');
       boardBase.appendChild(innerShadow);
 
       boardBaseRef.current = boardBase;
@@ -687,18 +927,85 @@ function GameBoard({
       svg.appendChild(boardBase);
     }
 
-    // Clear dynamic layers without touching defs/boardBase (prevents moon image flicker on mobile).
-    const keepDefs = defsRef.current;
-    const keepBase = boardBaseRef.current;
-    for (const child of Array.from(svg.childNodes)) {
-      if (child !== keepDefs && child !== keepBase) {
-        svg.removeChild(child);
-      }
+    // Ensure a persistent static layer (grid + slot geometry) so we don't recreate it every move.
+    // This reduces DOM churn and helps mobile FPS.
+    let staticLayer = staticLayerRef.current;
+    if (!staticLayer) {
+      staticLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      staticLayer.setAttribute('data-layer', 'static');
+      staticLayerRef.current = staticLayer;
+    }
+    if (staticLayer.parentNode !== svg) {
+      svg.appendChild(staticLayer);
     }
 
-    // Grid group (rings + sector lines), masked so node slots clip the lines
-    const gridGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    gridGroup.setAttribute('mask', 'url(#gridCutoutMask)');
+    // Ensure a persistent dynamic layer (stones + connections + overlays) so we can update in-place.
+    let dynamicLayer = dynamicLayerRef.current;
+    if (!dynamicLayer) {
+      dynamicLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      dynamicLayer.setAttribute('data-layer', 'dynamic');
+      dynamicLayerRef.current = dynamicLayer;
+    }
+    // Keep correct z-order: base -> static -> dynamic
+    if (dynamicLayer.parentNode !== svg) {
+      svg.appendChild(dynamicLayer);
+    }
+
+    // Sub-layers (stable ordering reduces DOM churn)
+    let connectionLayer = connectionLayerRef.current;
+    if (!connectionLayer) {
+      connectionLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      connectionLayer.setAttribute('data-layer', 'connections');
+      connectionLayerRef.current = connectionLayer;
+      dynamicLayer.appendChild(connectionLayer);
+    } else if (connectionLayer.parentNode !== dynamicLayer) {
+      dynamicLayer.appendChild(connectionLayer);
+    }
+
+    let stoneLayer = stoneLayerRef.current;
+    if (!stoneLayer) {
+      stoneLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      stoneLayer.setAttribute('data-layer', 'stones');
+      stoneLayerRef.current = stoneLayer;
+      dynamicLayer.appendChild(stoneLayer);
+    } else if (stoneLayer.parentNode !== dynamicLayer) {
+      dynamicLayer.appendChild(stoneLayer);
+    }
+
+    let highlightLayer = highlightLayerRef.current;
+    if (!highlightLayer) {
+      highlightLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      highlightLayer.setAttribute('data-layer', 'highlight');
+      highlightLayerRef.current = highlightLayer;
+      dynamicLayer.appendChild(highlightLayer);
+    } else if (highlightLayer.parentNode !== dynamicLayer) {
+      dynamicLayer.appendChild(highlightLayer);
+    }
+
+    let hudLayer = hudLayerRef.current;
+    if (!hudLayer) {
+      hudLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      hudLayer.setAttribute('data-layer', 'hud');
+      hudLayerRef.current = hudLayer;
+      dynamicLayer.appendChild(hudLayer);
+    } else if (hudLayer.parentNode !== dynamicLayer) {
+      dynamicLayer.appendChild(hudLayer);
+    }
+
+    // Clear only the cheap, small overlay layers each render. (Stones/slots are updated in-place.)
+    while (connectionLayer.firstChild) connectionLayer.removeChild(connectionLayer.firstChild);
+    while (highlightLayer.firstChild) highlightLayer.removeChild(highlightLayer.firstChild);
+    while (hudLayer.firstChild) hudLayer.removeChild(hudLayer.firstChild);
+
+    // Grid group (rings + sector lines) is static; only build once.
+    let gridGroup = gridGroupRef.current;
+    const isNewGrid = !gridGroup;
+    if (isNewGrid) {
+      gridGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      gridGroup.setAttribute('mask', 'url(#gridCutoutMask)');
+      gridGroupRef.current = gridGroup;
+      staticLayer.appendChild(gridGroup);
+    }
 
     // Coordinate label group (kept on top of board features for legibility)
     const coordGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -707,38 +1014,40 @@ function GameBoard({
 
     // Draw rings with physical styling (engraved/beveled)
     BOARD_CONFIG.RINGS.forEach((ring, index) => {
-      // Base groove (dark, thick)
-      const groove = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      groove.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      groove.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-      groove.setAttribute('r', ring.radius);
-      groove.setAttribute('fill', 'none');
-      groove.setAttribute('stroke', 'rgba(0,0,0,0.85)');
-      groove.setAttribute('stroke-width', '6');
-      groove.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
-      gridGroup.appendChild(groove);
+      if (isNewGrid) {
+        // Base groove (dark, thick)
+        const groove = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        groove.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+        groove.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+        groove.setAttribute('r', ring.radius);
+        groove.setAttribute('fill', 'none');
+        groove.setAttribute('stroke', 'rgba(0,0,0,0.85)');
+        groove.setAttribute('stroke-width', '6');
+        groove.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
+        gridGroup.appendChild(groove);
 
-      // Bevel mid stroke (solid, fully opaque)
-      const bevel = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      bevel.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      bevel.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-      bevel.setAttribute('r', ring.radius);
-      bevel.setAttribute('fill', 'none');
-      bevel.setAttribute('stroke', 'rgb(90, 110, 150)');
-      bevel.setAttribute('stroke-width', '3.2');
-      bevel.style.filter = 'url(#lineBevel)';
-      gridGroup.appendChild(bevel);
+        // Bevel mid stroke (solid, fully opaque)
+        const bevel = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        bevel.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+        bevel.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+        bevel.setAttribute('r', ring.radius);
+        bevel.setAttribute('fill', 'none');
+        bevel.setAttribute('stroke', 'rgb(90, 110, 150)');
+        bevel.setAttribute('stroke-width', '3.2');
+        bevel.style.filter = 'url(#lineBevel)';
+        gridGroup.appendChild(bevel);
 
-      // Thin sheen (crisp highlight)
-      const sheen = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      sheen.setAttribute('cx', BOARD_CONFIG.CENTER_X);
-      sheen.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
-      sheen.setAttribute('r', ring.radius);
-      sheen.setAttribute('fill', 'none');
-      sheen.setAttribute('stroke', 'rgba(255,255,255,0.28)');
-      sheen.setAttribute('stroke-width', '1');
-      sheen.style.filter = 'drop-shadow(-1px -1px 2px rgba(255,255,255,0.12))';
-      gridGroup.appendChild(sheen);
+        // Thin sheen (crisp highlight)
+        const sheen = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        sheen.setAttribute('cx', BOARD_CONFIG.CENTER_X);
+        sheen.setAttribute('cy', BOARD_CONFIG.CENTER_Y);
+        sheen.setAttribute('r', ring.radius);
+        sheen.setAttribute('fill', 'none');
+        sheen.setAttribute('stroke', 'rgba(255,255,255,0.28)');
+        sheen.setAttribute('stroke-width', '1');
+        sheen.style.filter = 'drop-shadow(-1px -1px 2px rgba(255,255,255,0.12))';
+        gridGroup.appendChild(sheen);
+      }
 
       // Ring coordinate label (R1, R2, R3) - show if toggle is on OR if hovering over coordinate
       if (showCoordinates || highlightedPos) {
@@ -773,41 +1082,43 @@ function GameBoard({
       const x2 = BOARD_CONFIG.CENTER_X + 290 * Math.cos(angleRad);
       const y2 = BOARD_CONFIG.CENTER_Y + 290 * Math.sin(angleRad);
 
-      // Base groove (dark, thick)
-      const grooveLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      grooveLine.setAttribute('x1', BOARD_CONFIG.CENTER_X);
-      grooveLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
-      grooveLine.setAttribute('x2', x2);
-      grooveLine.setAttribute('y2', y2);
-      grooveLine.setAttribute('stroke', 'rgba(0,0,0,0.85)');
-      grooveLine.setAttribute('stroke-width', '6');
-      grooveLine.setAttribute('stroke-linecap', 'round');
-      grooveLine.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
-      gridGroup.appendChild(grooveLine);
+      if (isNewGrid) {
+        // Base groove (dark, thick)
+        const grooveLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        grooveLine.setAttribute('x1', BOARD_CONFIG.CENTER_X);
+        grooveLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
+        grooveLine.setAttribute('x2', x2);
+        grooveLine.setAttribute('y2', y2);
+        grooveLine.setAttribute('stroke', 'rgba(0,0,0,0.85)');
+        grooveLine.setAttribute('stroke-width', '6');
+        grooveLine.setAttribute('stroke-linecap', 'round');
+        grooveLine.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
+        gridGroup.appendChild(grooveLine);
 
-      // Bevel mid stroke (solid, fully opaque)
-      const bevelLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      bevelLine.setAttribute('x1', BOARD_CONFIG.CENTER_X);
-      bevelLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
-      bevelLine.setAttribute('x2', x2);
-      bevelLine.setAttribute('y2', y2);
-      bevelLine.setAttribute('stroke', 'rgb(90, 110, 150)');
-      bevelLine.setAttribute('stroke-width', '3');
-      bevelLine.setAttribute('stroke-linecap', 'round');
-      bevelLine.style.filter = 'url(#lineBevel)';
-      gridGroup.appendChild(bevelLine);
+        // Bevel mid stroke (solid, fully opaque)
+        const bevelLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        bevelLine.setAttribute('x1', BOARD_CONFIG.CENTER_X);
+        bevelLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
+        bevelLine.setAttribute('x2', x2);
+        bevelLine.setAttribute('y2', y2);
+        bevelLine.setAttribute('stroke', 'rgb(90, 110, 150)');
+        bevelLine.setAttribute('stroke-width', '3');
+        bevelLine.setAttribute('stroke-linecap', 'round');
+        bevelLine.style.filter = 'url(#lineBevel)';
+        gridGroup.appendChild(bevelLine);
 
-      // Thin sheen (crisp highlight)
-      const sheenLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      sheenLine.setAttribute('x1', BOARD_CONFIG.CENTER_X);
-      sheenLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
-      sheenLine.setAttribute('x2', x2);
-      sheenLine.setAttribute('y2', y2);
-      sheenLine.setAttribute('stroke', 'rgba(255,255,255,0.28)');
-      sheenLine.setAttribute('stroke-width', '1');
-      sheenLine.setAttribute('stroke-linecap', 'round');
-      sheenLine.style.filter = 'drop-shadow(-1px -1px 2px rgba(255,255,255,0.12))';
-      gridGroup.appendChild(sheenLine);
+        // Thin sheen (crisp highlight)
+        const sheenLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        sheenLine.setAttribute('x1', BOARD_CONFIG.CENTER_X);
+        sheenLine.setAttribute('y1', BOARD_CONFIG.CENTER_Y);
+        sheenLine.setAttribute('x2', x2);
+        sheenLine.setAttribute('y2', y2);
+        sheenLine.setAttribute('stroke', 'rgba(255,255,255,0.28)');
+        sheenLine.setAttribute('stroke-width', '1');
+        sheenLine.setAttribute('stroke-linecap', 'round');
+        sheenLine.style.filter = 'drop-shadow(-1px -1px 2px rgba(255,255,255,0.12))';
+        gridGroup.appendChild(sheenLine);
+      }
 
       // Sector coordinate label (S1-S6) - show if toggle is on OR if hovering over coordinate
       if (showCoordinates || highlightedPos) {
@@ -838,9 +1149,6 @@ function GameBoard({
         coordGroup.appendChild(sectorLabel);
       }
     });
-
-    // Append masked grid group once
-    svg.appendChild(gridGroup);
 
     // Draw lunar phase with enhanced visuals
     // Draw lunar phase with enhanced visuals and smooth animation
@@ -945,8 +1253,8 @@ function GameBoard({
 
       // Only append if not already in the SVG
       if (!lunarGroup.parentNode) {
-        svg.appendChild(lunarGroup);
-      }
+      svg.appendChild(lunarGroup);
+    }
 
       // Start a clockwise rotation tween if the phase changed.
       if (prevPhase !== null && prevPhase !== currentPhase) {
@@ -1005,7 +1313,7 @@ function GameBoard({
           groove.setAttribute('stroke-linecap', 'round');
           groove.style.filter = 'drop-shadow(0 2px 2px rgba(0,0,0,0.65))';
           groove.classList.add('radial-connection');
-          svg.appendChild(groove);
+          connectionLayer.appendChild(groove);
 
           // Bevel stroke (player-colored, fully opaque)
           const bevel = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -1016,7 +1324,7 @@ function GameBoard({
           bevel.setAttribute('stroke-linecap', 'round');
           bevel.style.filter = 'url(#lineBevel)';
           bevel.classList.add('radial-connection');
-          svg.appendChild(bevel);
+          connectionLayer.appendChild(bevel);
 
           // Thin sheen
           const sheen = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -1027,14 +1335,252 @@ function GameBoard({
           sheen.setAttribute('stroke-linecap', 'round');
           sheen.style.filter = 'drop-shadow(-1px -1px 2px rgba(255,255,255,0.12))';
           sheen.classList.add('radial-connection');
-          svg.appendChild(sheen);
+          connectionLayer.appendChild(sheen);
         }
       }
     });
 
-    // Draw nodes and stones
-    getAllPositions().forEach(pos => {
+    // PERF: compute capturable set once (was previously computed per-stone inside the loop).
+    let capturableKeySet = new Set();
+    if (gameState.currentPlayer) {
+      const chargedStones = getChargedStones(gameState.board, gameState.currentPlayer);
+      if (chargedStones.length >= GAME_RULES.CHARGED_STONES_FOR_CAPTURE) {
+        const capturable = getCapturableStones(gameState.board, gameState.currentPlayer);
+        capturableKeySet = new Set(capturable.map((p) => posToKey(p)));
+      }
+    }
+
+    // Slot geometry is static; build it once and then toggle per position each render.
+    let slotLayer = slotLayerRef.current;
+    if (!slotLayer) {
+      slotLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      slotLayer.setAttribute('data-layer', 'slots');
+      slotLayerRef.current = slotLayer;
+      staticLayer.appendChild(slotLayer);
+    } else if (slotLayer.parentNode !== staticLayer) {
+      staticLayer.appendChild(slotLayer);
+    }
+
+    if (slotVisualsRef.current.size === 0) {
+      getAllPositions().forEach((pos) => {
       const coords = positionToCoords(pos);
+      const key = posToKey(pos);
+
+        const shadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        shadow.setAttribute('cx', coords.x);
+        shadow.setAttribute('cy', coords.y);
+        shadow.setAttribute('r', '21');
+        shadow.setAttribute('fill', 'rgba(0, 0, 0, 0.35)');
+        shadow.style.filter = 'blur(2px)';
+        shadow.style.pointerEvents = 'none';
+        slotLayer.appendChild(shadow);
+
+        const slot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        slot.setAttribute('cx', coords.x);
+        slot.setAttribute('cy', coords.y);
+        slot.setAttribute('r', '20');
+        slot.setAttribute('fill', 'url(#slotGradient)');
+        slot.setAttribute('stroke', 'rgba(255, 255, 255, 0.14)');
+        slot.setAttribute('stroke-width', '1.5');
+        slot.setAttribute('class', 'node');
+        slot.setAttribute('data-pos', `${pos[0]},${pos[1]}`);
+        slot.style.cursor = 'pointer';
+        slotLayer.appendChild(slot);
+
+        const highlight = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        highlight.setAttribute('cx', coords.x);
+        highlight.setAttribute('cy', coords.y);
+        highlight.setAttribute('r', '18.5');
+        highlight.setAttribute('fill', 'none');
+        highlight.setAttribute('stroke', 'rgba(255, 255, 255, 0.10)');
+        highlight.setAttribute('stroke-width', '1');
+        highlight.style.filter = 'drop-shadow(-1px -2px 3px rgba(255,255,255,0.10))';
+        highlight.style.pointerEvents = 'none';
+        slotLayer.appendChild(highlight);
+
+        const depth = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        depth.setAttribute('cx', coords.x);
+        depth.setAttribute('cy', coords.y);
+        depth.setAttribute('r', '15.5');
+        depth.setAttribute('fill', 'rgba(0, 0, 0, 0.55)');
+        depth.style.pointerEvents = 'none';
+        slotLayer.appendChild(depth);
+
+        const seal = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        seal.setAttribute('cx', coords.x);
+        seal.setAttribute('cy', coords.y);
+        seal.setAttribute('r', '20');
+        seal.setAttribute('stroke-width', '1.5');
+        seal.style.pointerEvents = 'none';
+        seal.style.display = 'none';
+        slotLayer.appendChild(seal);
+
+        const hatch = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        hatch.setAttribute('cx', coords.x);
+        hatch.setAttribute('cy', coords.y);
+        hatch.setAttribute('r', '20');
+        hatch.setAttribute('fill', 'url(#lockHatch)');
+        hatch.style.pointerEvents = 'none';
+        hatch.style.display = 'none';
+        slotLayer.appendChild(hatch);
+
+        const glyph = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        glyph.setAttribute('x', coords.x);
+        glyph.setAttribute('y', coords.y + 1);
+        glyph.setAttribute('text-anchor', 'middle');
+        glyph.setAttribute('dominant-baseline', 'central');
+        glyph.setAttribute('font-size', '13');
+        glyph.setAttribute('fill', 'rgba(255,255,255,0.85)');
+        glyph.style.pointerEvents = 'none';
+        glyph.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))';
+        glyph.style.display = 'none';
+        slotLayer.appendChild(glyph);
+
+        slotVisualsRef.current.set(key, { shadow, slot, highlight, depth, seal, hatch, glyph });
+      });
+    }
+
+    // Build persistent stone visuals once (then just toggle/update attributes)
+    if (stoneVisualsRef.current.size === 0) {
+      getAllPositions().forEach((pos) => {
+        const coords = positionToCoords(pos);
+        const key = posToKey(pos);
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('data-key', key);
+        g.style.display = 'none';
+
+        const stoneShadow = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+        stoneShadow.setAttribute('cx', coords.x + 1.5);
+        stoneShadow.setAttribute('cy', coords.y + 8);
+        stoneShadow.setAttribute('rx', '16');
+        stoneShadow.setAttribute('ry', '10.5');
+        stoneShadow.setAttribute('fill', 'rgba(0, 0, 0, 0.42)');
+        stoneShadow.style.filter = 'blur(6px)';
+        stoneShadow.style.pointerEvents = 'none';
+        g.appendChild(stoneShadow);
+
+        const stoneCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        stoneCircle.setAttribute('cx', coords.x);
+        stoneCircle.setAttribute('cy', coords.y);
+        stoneCircle.setAttribute('r', '15');
+        stoneCircle.setAttribute('stroke-width', '2');
+        stoneCircle.setAttribute('class', 'stone');
+        stoneCircle.setAttribute('data-pos', `${pos[0]},${pos[1]}`);
+        stoneCircle.style.filter = 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45))';
+        g.appendChild(stoneCircle);
+
+        const texture = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        texture.setAttribute('cx', coords.x);
+        texture.setAttribute('cy', coords.y);
+        texture.setAttribute('r', '15');
+        texture.style.pointerEvents = 'none';
+        texture.style.mixBlendMode = 'overlay';
+        g.appendChild(texture);
+
+        const sheen = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+        sheen.setAttribute('cx', coords.x - 3);
+        sheen.setAttribute('cy', coords.y - 5);
+        sheen.setAttribute('rx', '10.5');
+        sheen.setAttribute('ry', '7');
+        sheen.style.filter = 'blur(2px)';
+        sheen.style.pointerEvents = 'none';
+        g.appendChild(sheen);
+
+        const rim = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        rim.setAttribute('cx', coords.x);
+        rim.setAttribute('cy', coords.y);
+        rim.setAttribute('r', '15');
+        rim.setAttribute('fill', 'none');
+        rim.setAttribute('stroke-width', '1');
+        rim.style.filter = 'drop-shadow(-1px -2px 4px rgba(255,255,255,0.10))';
+        rim.style.pointerEvents = 'none';
+        g.appendChild(rim);
+
+        const clamp = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        clamp.setAttribute('cx', coords.x);
+        clamp.setAttribute('cy', coords.y);
+        clamp.setAttribute('r', '19.5');
+        clamp.setAttribute('fill', 'none');
+        clamp.setAttribute('stroke-width', '2.5');
+        clamp.setAttribute('class', 'indicator-lock-clamp');
+        clamp.style.pointerEvents = 'none';
+        clamp.style.display = 'none';
+        g.appendChild(clamp);
+
+        const lockGlyph = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        lockGlyph.setAttribute('x', coords.x);
+        lockGlyph.setAttribute('y', coords.y + 1);
+        lockGlyph.setAttribute('text-anchor', 'middle');
+        lockGlyph.setAttribute('dominant-baseline', 'central');
+        lockGlyph.setAttribute('font-size', '14');
+        lockGlyph.textContent = '🔒';
+        lockGlyph.style.pointerEvents = 'none';
+        lockGlyph.style.opacity = '1';
+        lockGlyph.setAttribute('fill', 'rgba(255,255,255,0.95)');
+        lockGlyph.style.filter = 'drop-shadow(0 1px 2px rgba(0,0,0,0.65))';
+        lockGlyph.style.display = 'none';
+        g.appendChild(lockGlyph);
+
+        const chargedHalo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        chargedHalo.setAttribute('cx', coords.x);
+        chargedHalo.setAttribute('cy', coords.y);
+        chargedHalo.setAttribute('r', '18');
+        chargedHalo.setAttribute('fill', 'none');
+        chargedHalo.setAttribute('class', 'indicator-charged-halo');
+        chargedHalo.style.pointerEvents = 'none';
+        chargedHalo.style.display = 'none';
+        g.appendChild(chargedHalo);
+
+        const capturableReticle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        capturableReticle.setAttribute('cx', coords.x);
+        capturableReticle.setAttribute('cy', coords.y);
+        capturableReticle.setAttribute('r', '23');
+        capturableReticle.setAttribute('fill', 'none');
+        capturableReticle.setAttribute('class', 'indicator-capturable-reticle');
+        capturableReticle.style.pointerEvents = 'none';
+        capturableReticle.style.display = 'none';
+        g.appendChild(capturableReticle);
+
+        const capturableTicks = [];
+        [0, 90, 180, 270].forEach((deg) => {
+          const rad = (deg * Math.PI) / 180;
+          const r1 = 19.5;
+          const r2 = 25.8;
+          const x1 = coords.x + Math.cos(rad) * r1;
+          const y1 = coords.y + Math.sin(rad) * r1;
+          const x2 = coords.x + Math.cos(rad) * r2;
+          const y2 = coords.y + Math.sin(rad) * r2;
+          const tick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          tick.setAttribute('x1', x1);
+          tick.setAttribute('y1', y1);
+          tick.setAttribute('x2', x2);
+          tick.setAttribute('y2', y2);
+          tick.setAttribute('class', 'indicator-capturable-tick');
+          tick.style.pointerEvents = 'none';
+          tick.style.display = 'none';
+          g.appendChild(tick);
+          capturableTicks.push(tick);
+        });
+
+        stoneLayer.appendChild(g);
+        stoneVisualsRef.current.set(key, {
+          g,
+          stoneCircle,
+          texture,
+          sheen,
+          rim,
+          clamp,
+          lockGlyph,
+          chargedHalo,
+          capturableReticle,
+          capturableTicks,
+        });
+      });
+    }
+
+    // Update nodes + stones (no DOM creation per move)
+    getAllPositions().forEach(pos => {
       const key = posToKey(pos);
       const stone = gameState.board[key];
       const isLockedWhite = gameState.lockedSpaces.white?.has(key);
@@ -1056,308 +1602,127 @@ function GameBoard({
             ? 'rgba(200, 235, 255, 0.26)'
             : null;
 
-      // Stone with enhanced 3D effect
-      if (stone) {
-        // Contact shadow (more realistic "sits on the board" than a uniform circle)
-        const stoneShadow = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-        stoneShadow.setAttribute('cx', coords.x + 1.5);
-        stoneShadow.setAttribute('cy', coords.y + 8);
-        stoneShadow.setAttribute('rx', '16');
-        stoneShadow.setAttribute('ry', '10.5');
-        stoneShadow.setAttribute('fill', 'rgba(0, 0, 0, 0.42)');
-        stoneShadow.style.filter = 'blur(6px)';
-        svg.appendChild(stoneShadow);
+      // Update static slot visuals for this position (show/hide + lock state + interactivity).
+      const slotRefs = slotVisualsRef.current.get(key);
+      if (slotRefs) {
+        const visible = !stone;
+        const display = visible ? '' : 'none';
+        slotRefs.shadow.style.display = display;
+        slotRefs.slot.style.display = display;
+        slotRefs.highlight.style.display = display;
+        slotRefs.depth.style.display = display;
 
-        // Main stone
-        const stoneCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        stoneCircle.setAttribute('cx', coords.x);
-        stoneCircle.setAttribute('cy', coords.y);
-        stoneCircle.setAttribute('r', '15');
-        stoneCircle.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'url(#whiteStoneGradient)' : 'url(#blackStoneGradient)');
-        stoneCircle.setAttribute('stroke', stone.player === PLAYERS.WHITE ? 'rgba(225, 230, 242, 0.75)' : 'rgba(200, 175, 255, 0.55)');
-        stoneCircle.setAttribute('stroke-width', '2');
-        stoneCircle.setAttribute('class', `stone stone-${stone.player}`);
-        stoneCircle.setAttribute('data-pos', JSON.stringify(pos));
-        stoneCircle.style.filter = 'drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45))';
+        if (visible) {
+          const lockedForCurrent =
+            (gameState.currentPlayer === PLAYERS.WHITE && isLockedWhite) ||
+            (gameState.currentPlayer === PLAYERS.BLACK && isLockedBlack);
+          slotRefs.slot.setAttribute('class', lockedForCurrent ? 'node node-locked' : 'node');
+          slotRefs.slot.style.cursor = lockedForCurrent ? 'not-allowed' : 'pointer';
 
-        // Check if capturable
-        let isCapturable = false;
-        if (gameState.currentPlayer && stone.player !== gameState.currentPlayer) {
-          const chargedStones = getChargedStones(gameState.board, gameState.currentPlayer);
-          if (chargedStones.length >= GAME_RULES.CHARGED_STONES_FOR_CAPTURE) {
-            const capturable = getCapturableStones(gameState.board, gameState.currentPlayer);
-            if (capturable.some(cap => cap[0] === pos[0] && cap[1] === pos[1])) {
-              isCapturable = true;
-              stoneCircle.style.cursor = 'pointer';
-              stoneCircle.addEventListener('click', (e) => {
-                e.stopPropagation(); // Prevent bubbling
-                handleStoneClick(pos);
-              });
-              stoneCircle.addEventListener('touchstart', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                handleStoneClick(pos);
-              }, { passive: false });
-            }
+      if (isLockedWhite || isLockedBlack) {
+            slotRefs.seal.style.display = '';
+            slotRefs.hatch.style.display = '';
+            slotRefs.glyph.style.display = '';
+            slotRefs.seal.setAttribute('fill', lockTint);
+            slotRefs.seal.setAttribute('stroke', lockStroke);
+            slotRefs.seal.setAttribute('class', isLockedBoth ? 'indicator-lock-both' : 'indicator-lock-seal');
+            slotRefs.hatch.setAttribute('opacity', isLockedBoth ? '0.35' : '0.25');
+            slotRefs.glyph.setAttribute('font-size', isLockedBoth ? '14' : '13');
+            slotRefs.glyph.textContent = isLockedBoth ? '⚠︎' : '🔒';
+            slotRefs.glyph.setAttribute('fill', isLockedBoth ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.85)');
+            slotRefs.glyph.style.opacity = isLockedBoth ? '0.95' : '0.75';
+      } else {
+            slotRefs.seal.style.display = 'none';
+            slotRefs.hatch.style.display = 'none';
+            slotRefs.glyph.style.display = 'none';
           }
+        } else {
+          slotRefs.seal.style.display = 'none';
+          slotRefs.hatch.style.display = 'none';
+          slotRefs.glyph.style.display = 'none';
         }
+      }
 
-        // If a stone is BOTH charged and capturable, render two concentric rings so both are visible.
-        // Otherwise, fall back to the single-class styling.
-        // We now render state overlays with dedicated shapes so we can stack multiple materials cleanly.
-        // Keep the stone itself visually clean.
-        stoneCircle.classList.remove('stone-charged');
-        stoneCircle.classList.remove('stone-capturable');
+      const stoneRefs = stoneVisualsRef.current.get(key);
+      if (stoneRefs) {
+        if (!stone) {
+          stoneRefs.g.style.display = 'none';
+        } else {
+          stoneRefs.g.style.display = '';
 
-        svg.appendChild(stoneCircle);
+          stoneRefs.stoneCircle.setAttribute(
+            'fill',
+            stone.player === PLAYERS.WHITE ? 'url(#whiteStoneGradient)' : 'url(#blackStoneGradient)'
+          );
+          stoneRefs.stoneCircle.setAttribute(
+            'stroke',
+            stone.player === PLAYERS.WHITE ? 'rgba(225, 230, 242, 0.75)' : 'rgba(200, 175, 255, 0.55)'
+          );
+          stoneRefs.stoneCircle.setAttribute('class', `stone stone-${stone.player}`);
 
-        // --- Stone material overlays (go-esque texture + softer highlight) ---
-        // Texture overlay (cheap pattern; avoids feTurbulence filters for mobile FPS)
-        const texture = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        texture.setAttribute('cx', coords.x);
-        texture.setAttribute('cy', coords.y);
-        texture.setAttribute('r', '15');
-        texture.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'url(#stoneSpeckleWhite)' : 'url(#stoneSpeckleBlack)');
-        texture.style.opacity = stone.player === PLAYERS.WHITE ? '0.85' : '0.75';
-        texture.style.pointerEvents = 'none';
-        texture.style.mixBlendMode = 'overlay';
-        svg.appendChild(texture);
+          // Capturable (O(1) set lookup)
+          const isCapturable = !!gameState.currentPlayer && stone.player !== gameState.currentPlayer && capturableKeySet.has(key);
+          stoneRefs.stoneCircle.style.cursor = isCapturable ? 'pointer' : 'default';
 
-        // Broad, soft sheen (less "ideal sphere" than a dot highlight)
-        const sheen = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
-        sheen.setAttribute('cx', coords.x - 3);
-        sheen.setAttribute('cy', coords.y - 5);
-        sheen.setAttribute('rx', '10.5');
-        sheen.setAttribute('ry', '7');
-        sheen.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)');
-        sheen.style.filter = 'blur(2px)';
-        sheen.style.pointerEvents = 'none';
-        svg.appendChild(sheen);
+          // Texture + sheen + rim tinting
+          stoneRefs.texture.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'url(#stoneSpeckleWhite)' : 'url(#stoneSpeckleBlack)');
+          stoneRefs.texture.style.opacity = stone.player === PLAYERS.WHITE ? '0.85' : '0.75';
+          stoneRefs.sheen.setAttribute('fill', stone.player === PLAYERS.WHITE ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)');
+          stoneRefs.rim.setAttribute('stroke', stone.player === PLAYERS.WHITE ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.18)');
 
-        // Subtle rim highlight (polished edge)
-        const rim = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        rim.setAttribute('cx', coords.x);
-        rim.setAttribute('cy', coords.y);
-        rim.setAttribute('r', '15');
-        rim.setAttribute('fill', 'none');
-        rim.setAttribute('stroke', stone.player === PLAYERS.WHITE ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.18)');
-        rim.setAttribute('stroke-width', '1');
-        rim.style.filter = 'drop-shadow(-1px -2px 4px rgba(255,255,255,0.10))';
-        rim.style.pointerEvents = 'none';
-        svg.appendChild(rim);
+          // Lock clamp (occupied by one player while locked to the other)
+          const lockedToOther =
+            (stone.player === PLAYERS.WHITE && isLockedWhite) ||
+            (stone.player === PLAYERS.BLACK && isLockedBlack);
+          if ((isLockedWhite || isLockedBlack) && lockedToOther) {
+            stoneRefs.clamp.style.display = '';
+            stoneRefs.lockGlyph.style.display = '';
+            stoneRefs.clamp.setAttribute('stroke', lockStroke || 'rgba(255,255,255,0.25)');
+    } else {
+            stoneRefs.clamp.style.display = 'none';
+            stoneRefs.lockGlyph.style.display = 'none';
+          }
 
-        // --- Material indicator overlays (stone-level) ---
-        // Lock clamp: occupied by one player while locked to the other
-        const lockedToOther =
-          (stone.player === PLAYERS.WHITE && isLockedWhite) ||
-          (stone.player === PLAYERS.BLACK && isLockedBlack);
-        if ((isLockedWhite || isLockedBlack) && lockedToOther) {
-          const clamp = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          clamp.setAttribute('cx', coords.x);
-          clamp.setAttribute('cy', coords.y);
-          clamp.setAttribute('r', '19.5');
-          clamp.setAttribute('fill', 'none');
-          clamp.setAttribute('stroke', lockStroke || 'rgba(255,255,255,0.25)');
-          clamp.setAttribute('stroke-width', '2.5');
-          clamp.setAttribute('class', 'indicator-lock-clamp');
-          clamp.style.pointerEvents = 'none';
-          svg.appendChild(clamp);
+          // Charged
+          stoneRefs.chargedHalo.style.display = stone.charged ? '' : 'none';
 
-          // Center lock glyph (match slot lock language; clearer on stone)
-          const lockGlyph = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-          lockGlyph.setAttribute('x', coords.x);
-          lockGlyph.setAttribute('y', coords.y + 1);
-          lockGlyph.setAttribute('text-anchor', 'middle');
-          lockGlyph.setAttribute('dominant-baseline', 'central');
-          lockGlyph.setAttribute('font-size', '14');
-          lockGlyph.textContent = '🔒';
-          lockGlyph.style.pointerEvents = 'none';
-          // Fully opaque since it's tiny
-          lockGlyph.style.opacity = '1';
-          lockGlyph.setAttribute('fill', 'rgba(255,255,255,0.95)');
-          lockGlyph.style.filter = 'drop-shadow(0 1px 2px rgba(0,0,0,0.65))';
-          svg.appendChild(lockGlyph);
-        }
-
-        // Charged: inner halo under glass
-        if (stone.charged) {
-          const halo = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          halo.setAttribute('cx', coords.x);
-          halo.setAttribute('cy', coords.y);
-          halo.setAttribute('r', '18');
-          halo.setAttribute('fill', 'none');
-          halo.setAttribute('class', 'indicator-charged-halo');
-          halo.style.pointerEvents = 'none';
-          svg.appendChild(halo);
-        }
-
-        // Capturable: outer reticle + ticks
-        if (isCapturable) {
-          const reticle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          reticle.setAttribute('cx', coords.x);
-          reticle.setAttribute('cy', coords.y);
-          reticle.setAttribute('r', '23');
-          reticle.setAttribute('fill', 'none');
-          reticle.setAttribute('class', 'indicator-capturable-reticle');
-          reticle.style.pointerEvents = 'none';
-          svg.appendChild(reticle);
-
-          const tickAngles = [0, 90, 180, 270];
-          tickAngles.forEach((deg) => {
-            const rad = (deg * Math.PI) / 180;
-            // Slightly longer ticks so they read at a glance
-            const r1 = 19.5;
-            const r2 = 25.8;
-            const x1 = coords.x + Math.cos(rad) * r1;
-            const y1 = coords.y + Math.sin(rad) * r1;
-            const x2 = coords.x + Math.cos(rad) * r2;
-            const y2 = coords.y + Math.sin(rad) * r2;
-            const tick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-            tick.setAttribute('x1', x1);
-            tick.setAttribute('y1', y1);
-            tick.setAttribute('x2', x2);
-            tick.setAttribute('y2', y2);
-            tick.setAttribute('class', 'indicator-capturable-tick');
-            tick.style.pointerEvents = 'none';
-            svg.appendChild(tick);
+          // Capturable overlays
+          stoneRefs.capturableReticle.style.display = isCapturable ? '' : 'none';
+          stoneRefs.capturableTicks.forEach((t) => {
+            t.style.display = isCapturable ? '' : 'none';
           });
         }
       }
 
-      // Highlight arrow for hovered coordinates (arrow-only)
-      if (highlightedPos && Array.isArray(highlightedPos) && highlightedPos.length === 2) {
-        const isMatch = highlightedPos[0] === pos[0] && highlightedPos[1] === pos[1];
-        if (isMatch) {
-          // Arrow pointing down at the coordinate
-          const arrowY = coords.y - 50; // Position arrow above the coordinate
-          const arrowX = coords.x;
-
-          // Arrow line
-          const arrowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-          arrowLine.setAttribute('x1', arrowX);
-          arrowLine.setAttribute('y1', arrowY);
-          arrowLine.setAttribute('x2', arrowX);
-          arrowLine.setAttribute('y2', coords.y - 20);
-          arrowLine.setAttribute('stroke', COLORS.HIGHLIGHT);
-          arrowLine.setAttribute('stroke-width', '3');
-          arrowLine.setAttribute('marker-end', 'url(#arrowhead)');
-          arrowLine.style.filter = 'drop-shadow(0 0 6px ' + COLORS.HIGHLIGHT + ')';
-          arrowLine.setAttribute('class', 'coordinate-arrow');
-          svg.appendChild(arrowLine);
-        }
-      }
+      // (Hover arrow is handled once after the loop)
 
       // (AI callout arrow + subtitle are appended after all nodes so they render on top)
 
-      // Empty slot visuals (beveled inset hole) + interaction target
-      if (!stone) {
-        const lockedForCurrent =
-          (gameState.currentPlayer === PLAYERS.WHITE && isLockedWhite) ||
-          (gameState.currentPlayer === PLAYERS.BLACK && isLockedBlack);
-
-        // Soft outer shadow to imply depth
-        const slotShadow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        slotShadow.setAttribute('cx', coords.x);
-        slotShadow.setAttribute('cy', coords.y);
-        slotShadow.setAttribute('r', '21');
-        slotShadow.setAttribute('fill', 'rgba(0, 0, 0, 0.35)');
-        slotShadow.style.filter = 'blur(2px)';
-        slotShadow.style.pointerEvents = 'none';
-        svg.appendChild(slotShadow);
-
-        // Main slot body
-        const slot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        slot.setAttribute('cx', coords.x);
-        slot.setAttribute('cy', coords.y);
-        slot.setAttribute('r', '20');
-        slot.setAttribute('fill', 'url(#slotGradient)');
-        slot.setAttribute('stroke', 'rgba(255, 255, 255, 0.14)');
-        slot.setAttribute('stroke-width', '1.5');
-        slot.setAttribute('class', lockedForCurrent ? 'node node-locked' : 'node');
-        slot.setAttribute('data-pos', JSON.stringify(pos));
-        slot.style.cursor = lockedForCurrent ? 'not-allowed' : 'pointer';
-        svg.appendChild(slot);
-
-        // Inner bevel highlight ring
-        const slotHighlight = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        slotHighlight.setAttribute('cx', coords.x);
-        slotHighlight.setAttribute('cy', coords.y);
-        slotHighlight.setAttribute('r', '18.5');
-        slotHighlight.setAttribute('fill', 'none');
-        slotHighlight.setAttribute('stroke', 'rgba(255, 255, 255, 0.10)');
-        slotHighlight.setAttribute('stroke-width', '1');
-        slotHighlight.style.filter = 'drop-shadow(-1px -2px 3px rgba(255,255,255,0.10))';
-        slotHighlight.style.pointerEvents = 'none';
-        svg.appendChild(slotHighlight);
-
-        // Inner depth circle (dark center)
-        const slotDepth = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        slotDepth.setAttribute('cx', coords.x);
-        slotDepth.setAttribute('cy', coords.y);
-        slotDepth.setAttribute('r', '15.5');
-        slotDepth.setAttribute('fill', 'rgba(0, 0, 0, 0.55)');
-        slotDepth.style.pointerEvents = 'none';
-        svg.appendChild(slotDepth);
-
-        // --- Material indicator overlays (slot-level) ---
-        if (isLockedWhite || isLockedBlack) {
-          const seal = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          seal.setAttribute('cx', coords.x);
-          seal.setAttribute('cy', coords.y);
-          seal.setAttribute('r', '20');
-          seal.setAttribute('fill', lockTint);
-          seal.setAttribute('stroke', lockStroke);
-          seal.setAttribute('stroke-width', '1.5');
-          seal.setAttribute('class', isLockedBoth ? 'indicator-lock-both' : 'indicator-lock-seal');
-          seal.style.pointerEvents = 'none';
-          svg.appendChild(seal);
-
-          const hatch = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          hatch.setAttribute('cx', coords.x);
-          hatch.setAttribute('cy', coords.y);
-          hatch.setAttribute('r', '20');
-          hatch.setAttribute('fill', 'url(#lockHatch)');
-          hatch.setAttribute('opacity', isLockedBoth ? '0.35' : '0.25');
-          hatch.style.pointerEvents = 'none';
-          svg.appendChild(hatch);
-
-          const lockGlyph = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-          lockGlyph.setAttribute('x', coords.x);
-          lockGlyph.setAttribute('y', coords.y + 1);
-          lockGlyph.setAttribute('text-anchor', 'middle');
-          lockGlyph.setAttribute('dominant-baseline', 'central');
-          lockGlyph.setAttribute('font-size', isLockedBoth ? '14' : '13');
-          lockGlyph.textContent = isLockedBoth ? '⚠︎' : '🔒';
-          lockGlyph.setAttribute('fill', isLockedBoth ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.85)');
-          lockGlyph.style.pointerEvents = 'none';
-          lockGlyph.style.opacity = isLockedBoth ? '0.95' : '0.75';
-          lockGlyph.style.filter = 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))';
-          svg.appendChild(lockGlyph);
-        }
-
-        // Click handlers on the slot itself
-        slot.addEventListener('click', () => handleNodeClick(pos));
-        slot.addEventListener('touchstart', (e) => {
-          e.preventDefault();
-          handleNodeClick(pos);
-        }, { passive: false });
-      } else {
-        // Stone exists: add an invisible pointer-events-none circle so layout/hover doesn't interfere
-        const node = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        node.setAttribute('cx', coords.x);
-        node.setAttribute('cy', coords.y);
-        node.setAttribute('r', '20');
-        node.setAttribute('fill', 'none');
-        node.setAttribute('class', 'node');
-        node.setAttribute('data-pos', JSON.stringify(pos));
-        node.style.pointerEvents = 'none';
-        svg.appendChild(node);
-      }
+      // Empty slot visuals are persistent in the static layer; no per-frame DOM creation here.
     });
 
     // Coordinate labels: append after nodes/slots so they sit above the holes.
     if (coordGroup.childNodes.length > 0) {
-      svg.appendChild(coordGroup);
+      hudLayer.appendChild(coordGroup);
+    }
+
+    // Hover arrow (arrow-only)
+    if (highlightedPos && Array.isArray(highlightedPos) && highlightedPos.length === 2) {
+      const coords = positionToCoords(highlightedPos);
+      const arrowY = coords.y - 50;
+      const arrowX = coords.x;
+      const arrowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      arrowLine.setAttribute('x1', arrowX);
+      arrowLine.setAttribute('y1', arrowY);
+      arrowLine.setAttribute('x2', arrowX);
+      arrowLine.setAttribute('y2', coords.y - 20);
+      arrowLine.setAttribute('stroke', COLORS.HIGHLIGHT);
+      arrowLine.setAttribute('stroke-width', '3');
+      arrowLine.setAttribute('marker-end', 'url(#arrowhead)');
+      arrowLine.style.filter = 'drop-shadow(0 0 6px ' + COLORS.HIGHLIGHT + ')';
+      arrowLine.setAttribute('class', 'coordinate-arrow');
+      arrowLine.style.pointerEvents = 'none';
+      highlightLayer.appendChild(arrowLine);
     }
 
     // AI move callout overlay (append last so it sits above slots/stones/grid)
@@ -1377,7 +1742,7 @@ function GameBoard({
       arrowLine.style.filter = 'drop-shadow(0 0 6px ' + COLORS.HIGHLIGHT + ')';
       arrowLine.setAttribute('class', 'ai-move-arrow');
       arrowLine.style.pointerEvents = 'none';
-      svg.appendChild(arrowLine);
+      hudLayer.appendChild(arrowLine);
 
       // Subtitle directly under the stone (two lines)
       const subtitle = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1392,7 +1757,7 @@ function GameBoard({
       let subtitleY = belowY;
       if (belowBottom > BOARD_CONFIG.VIEWBOX_SIZE - padding && aboveTop > 0) {
         subtitleY = aboveY;
-      } else {
+    } else {
         // Clamp as a fallback
         const minY = padding;
         const maxY = BOARD_CONFIG.VIEWBOX_SIZE - padding - lineGap;
@@ -1424,183 +1789,10 @@ function GameBoard({
       t2.textContent = aiCallout.line2;
       subtitle.appendChild(t2);
 
-      svg.appendChild(subtitle);
+      hudLayer.appendChild(subtitle);
     }
 
   }, [gameState, gameMode, showCoordinates, highlightedPos, aiCallout, onlineSeat]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const createLockedAnimation = (x, y, message = 'LOCKED!') => {
-    if (!svgRef.current) return;
-    const svg = svgRef.current;
-
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', x);
-    text.setAttribute('y', y - 26);
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('dominant-baseline', 'middle');
-    text.setAttribute('fill', 'rgba(255, 90, 110, 0.95)');
-    text.setAttribute('font-size', '14');
-    text.setAttribute('font-weight', '900');
-    text.setAttribute('font-family', 'var(--font-family)');
-    text.textContent = message;
-    text.classList.add('locked-text');
-    text.style.pointerEvents = 'none';
-    text.style.filter = 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8))';
-    svg.appendChild(text);
-
-    setTimeout(() => {
-      if (svg.contains(text)) svg.removeChild(text);
-    }, 900);
-  };
-
-  const handleNodeClick = (pos) => {
-    if (gameState.gameOver || isAnimating) return;
-    if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
-    if (gameMode === 'online' && onlineSeat === 'full') {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'FULL');
-      return;
-    }
-    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'CONNECT');
-      return;
-    }
-    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'WAIT');
-      return;
-    }
-
-    // Locked feedback for the current player
-    const key = posToKey(pos);
-    const lockedForCurrent =
-      (gameState.currentPlayer === PLAYERS.WHITE && gameState.lockedSpaces.white?.has(key)) ||
-      (gameState.currentPlayer === PLAYERS.BLACK && gameState.lockedSpaces.black?.has(key));
-    if (lockedForCurrent) {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y);
-      return;
-    }
-
-    let isValid = false;
-    if (gameState.initialSetup) {
-      isValid = true; // Any empty space in initial setup
-    } else {
-      const validMoves = getValidMoves(gameState.currentPlayer);
-      isValid = validMoves.some(move => move.pos[0] === pos[0] && move.pos[1] === pos[1] && move.type === 'place');
-    }
-
-    if (!isValid) return;
-
-    setIsAnimating(true);
-    const result = placeStone(gameState.currentPlayer, pos);
-
-    if (result.success) {
-      setTimeout(() => {
-        processTurn();
-        setIsAnimating(false);
-      }, 300);
-    } else {
-      setIsAnimating(false);
-    }
-  };
-
-  const handleStoneClick = (pos) => {
-    if (gameState.gameOver || isAnimating) return;
-    if (gameMode === 'pve' && gameState.currentPlayer === PLAYERS.BLACK) return;
-    if (gameMode === 'online' && onlineSeat === 'full') {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'FULL');
-      return;
-    }
-    if (gameMode === 'online' && (onlineSeat !== PLAYERS.WHITE && onlineSeat !== PLAYERS.BLACK)) {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'CONNECT');
-      return;
-    }
-    if (gameMode === 'online' && onlineSeat !== gameState.currentPlayer) {
-      const coords = positionToCoords(pos);
-      createLockedAnimation(coords.x, coords.y, 'WAIT');
-      return;
-    }
-
-    const key = posToKey(pos);
-    const stone = gameState.board[key];
-
-    if (!stone || stone.player === gameState.currentPlayer) return;
-
-    const chargedStones = getChargedStones(gameState.board, gameState.currentPlayer);
-    if (chargedStones.length < GAME_RULES.CHARGED_STONES_FOR_CAPTURE) return;
-
-    // Check adjacency
-    const adjacentPositions = getAdjacentPositions(pos);
-    let isAdjacent = false;
-    for (const adjPos of adjacentPositions) {
-      const adjKey = posToKey(adjPos);
-      if (gameState.board[adjKey]?.player === gameState.currentPlayer) {
-        isAdjacent = true;
-        break;
-      }
-    }
-
-    if (!isAdjacent) return;
-
-    setIsAnimating(true);
-    const success = captureStone(gameState.currentPlayer, pos);
-
-    if (success) {
-      // Create capture animation
-      const coords = positionToCoords(pos);
-      createCaptureAnimation(coords.x, coords.y);
-
-      setTimeout(() => {
-        processTurn();
-        setIsAnimating(false);
-      }, 800);
-    } else {
-      setIsAnimating(false);
-    }
-  };
-
-  const createCaptureAnimation = (x, y) => {
-    if (!svgRef.current) return;
-
-    const svg = svgRef.current;
-
-    // Flash circle with enhanced effect
-    const flash = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    flash.setAttribute('cx', x);
-    flash.setAttribute('cy', y);
-    flash.setAttribute('r', '15');
-    flash.setAttribute('fill', 'none');
-    flash.setAttribute('stroke', COLORS.HIGHLIGHT);
-    flash.setAttribute('stroke-width', '6');
-    flash.setAttribute('opacity', '0.9');
-    flash.classList.add('capture-flash');
-    flash.style.filter = 'drop-shadow(0 0 10px ' + COLORS.HIGHLIGHT + ')';
-    svg.appendChild(flash);
-
-    // "Captured!" text
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', x);
-    text.setAttribute('y', y);
-    text.setAttribute('text-anchor', 'middle');
-    text.setAttribute('dominant-baseline', 'middle');
-    text.setAttribute('fill', 'white');
-    text.setAttribute('font-size', '22');
-    text.setAttribute('font-weight', 'bold');
-    text.setAttribute('font-family', 'var(--font-family)');
-    text.textContent = 'Captured!';
-    text.classList.add('capture-text');
-    text.style.filter = 'drop-shadow(0 0 8px rgba(0, 0, 0, 0.9))';
-    svg.appendChild(text);
-
-    setTimeout(() => {
-      if (svg.contains(flash)) svg.removeChild(flash);
-      if (svg.contains(text)) svg.removeChild(text);
-    }, 1000);
-  };
 
   return (
     <div className="w-full flex-1 min-h-0 flex items-center justify-center p-1 touch-none relative">
@@ -1621,7 +1813,9 @@ function GameBoard({
 
       <svg
         ref={svgRef}
-        className="w-full h-full max-w-full max-h-[60vh] aspect-square touch-none drop-shadow-2xl"
+        // PERF: avoid CSS filter drop-shadows on the entire SVG (very expensive during animation on mobile).
+        // Rely on the board's own shadow plate + use a cheap box-shadow instead.
+        className="w-full h-full max-w-full max-h-[60vh] aspect-square touch-none shadow-2xl"
         viewBox={`0 0 ${BOARD_CONFIG.VIEWBOX_SIZE} ${BOARD_CONFIG.VIEWBOX_SIZE}`}
         xmlns="http://www.w3.org/2000/svg"
       />
